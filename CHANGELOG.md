@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add experimental Vulkan GPU and hybrid key generation with self-tests and benchmarks
+- Add GPU scheduler tests, build scripts, and third-party notices
+
 ## [1.0.1]
 
 - Add `--json` / `-j` flag to write results to a JSON file (#45)

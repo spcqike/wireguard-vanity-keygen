@@ -1,134 +1,67 @@
-# WireGuard vanity keygen
+# WireGuard Vanity Hybrid · 8bc503b-hybrid.1
 
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/axllent/wireguard-vanity-keygen?style=flat-square)](https://github.com/axllent/wireguard-vanity-keygen/releases/latest)
-[![Tests](https://github.com/axllent/wireguard-vanity-keygen/actions/workflows/tests.yml/badge.svg)](https://github.com/axllent/wireguard-vanity-keygen/actions/workflows/tests.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/axllent/wireguard-vanity-keygen)](https://goreportcard.com/report/github.com/axllent/wireguard-vanity-keygen)
+Experimentelle, unsignierte x64-Ausgabe für Windows und Linux auf Basis von [wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Die GPU benötigt einen lokal installierten Vulkan-Grafiktreiber. Der reine CPU-Modus funktioniert auch ohne Vulkan. Die Anwendung läuft offline. Der Grafiktreiber verarbeitet bei GPU- und Hybridsuche private Schlüssel. Für produktive Schlüssel empfehlen wir bis zur unabhängigen Prüfung den CPU-Modus.
 
-A command-line vanity (public) key generator for [WireGuard](https://www.wireguard.com/). By default, it only matches the prefix of generated public keys,
-and not whether the search matches anywhere in the public key. The concept is based on
-[wireguard-vanity-address](https://github.com/warner/wireguard-vanity-address), however I wanted something a little more streamlined.
+## PowerShell
 
-## Features
+Das ZIP entpacken und im Ordner der EXE ein Terminal öffnen. Der erste Befehl listet die Vulkan-Geräte. Der zweite vergleicht vier native CPU-Threads mit GPU allein und vier Threads plus GPU.
 
-- Generates compliant [curve25519](https://cr.yp.to/ecdh.html) private and public keys
-- Configurable multi-core processing (defaults to all cores)
-- Optional case sensitive searching
-- Optional regex searching
-- Search multiple prefixes at once
-- Exit after results limit reached (defaults to 1)
-- Displays probability and estimated runtime based on quick benchmark
-- Optional JSON output of results to file
-
-## Usage options
-
-```
-Usage: wireguard-vanity-keygen [OPTIONS] <SEARCH> [<SEARCH>...]
-
-Options:
-  -s, --summary          print results when all are found (default false)
-  -c, --case-sensitive   case sensitive match (default false)
-  -t, --threads int      threads (default 3)
-  -l, --limit int        limit results to n (exists after) (default 1)
-  -T, --timeout string   quit after n minutes (allowed suffixes: s/m/h) (default "")
-  -j, --json string      write results to JSON file
-  -v, --version          show app version
-  -u, --update           update to latest release
+```powershell
+.\wg-vanity-hybrid.exe --list-gpus
+.\wg-vanity-hybrid.exe --benchmark -t 4 --batch 4096 --report benchmark-4.json
 ```
 
-## Example
+Die Auswahl bevorzugt eine integrierte GPU. Bei mehreren Geräten im Starttext den Namen kontrollieren. Mit `--gpu-index 1` lässt sich gezielt Gerät 1 aus der Liste wählen. Ein erkannter Softwareadapter lässt sich nur ausdrücklich über seinen Index aktivieren. Wenn der Treiber fehlt, das Gerät ausfällt oder die Prüfung scheitert, meldet das Programm einen Fehler. Die GPU-Modi wechseln dann nicht still auf die CPU.
 
-```
-$ wireguard-vanity-keygen -l 3 test pc1/ "^pc7[+/]"
-Calculating speed: 49,950 calculations per second using 4 CPU cores
-Case-insensitive search, exiting after 4 results
-Probability for "test": 1 in 2,085,136 (approx 41 seconds per match)
-Probability for "pc1/": 1 in 5,914,624 (approx 1 minute per match)
-Cannot calculate probability for the regular expression "^pc7[/+]"
+Für einen zweiten Vergleich auf einem Prozessor mit 16 logischen CPUs eignet sich ein Lauf mit 15 Threads.
 
-Press Ctrl-c to cancel
-
-private: OFVUjUoTNQp94fNPB9GCLzxiJPTbN03rcDPrVd12uFc=   public: tEstMXL/3ZzAd2TnVlr1BNs/+eOnKzSHpGUnjspk3kc=
-private: gInIEDmENYbyuaWR1W/KLfximExwbcCg45W2WOmEc0I=   public: TestKmA/XVagDW/JsHBXk5mhYJ6E1N1lAWeIeCttgRs=
-private: yDQLNiQlfnMGhUBsbLQjoBbuNezyHug31Qa1Ht6cgkw=   public: PC1/3oUId241TLYImJLUObR8NNxz4HXzG4z+EazfWxY=
-private: QIbJgxy83+F/1kdogcF+T04trs+1N9gAr1t5th2tLXM=   public: Pc7+h172sx0TfIMikjgszM/B8i8/ghi7qJVOwWQtx0w=
-private: +CUqn4jcKoL8pw53pD4IzfMKW/IMceDWKcM2W5Dxtn4=   public: teStmGXZwiJl9HmfnTSmk83girtiIH8oZEa6PFJ8F1Y=
-private: EMaUfQvAEABpQV/21ALJP5YtyGerRXAn8u67j2AQzVs=   public: pC1/t2x5V99Y1SBqNgPZDPsa6r+L5y3BJ4XUCJMar3g=
-private: wNuHOKCfoH1emfvijXNBoc/7KjrEXUeof7tSdGWvRFo=   public: PC1/jXQosaBad2HePOm/w1KjCZ82eT3qNbfzNDZiwTs=
-private: gJtn0woDChGvyN2eSdc7mTpAFA/nA6jykJeK5bYYfFA=   public: Pc7+UEJSHiWsQ9zkO2q+guqDK4sc3VMDMgJu+h/bOFI=
-private: IMyPmYm/v0SPmB62hC8l6kfxT3/Lfp7dMioo+SM6T2c=   public: Pc7/uVfD/ZftxWBHwYbaudEywUS61biBcpj5Tw830Q4=
+```powershell
+.\wg-vanity-hybrid.exe --benchmark -t 15 --report benchmark-15.json
 ```
 
-## Installing
+Für die Suche mit einem der beiden Präfixe `ike/` oder `ik3/` dient der folgende Befehl. Die angegebene Datei enthält private Schlüssel. Nur in einem geschützten Ordner ausführen und die Schlüsseldatei vertraulich behandeln. Unter Windows gelten die Berechtigungen des Ordners.
 
-Download the [latest binary release](https://github.com/axllent/wireguard-vanity-keygen/releases/latest) for your system,
-or build from source `go install github.com/axllent/wireguard-vanity-keygen@latest`.
+```powershell
+.\wg-vanity-hybrid.exe --device hybrid -t 4 --no-estimate -j keys.json '^(ike/|ik3/)'
+```
 
-## Timings
+Getrennte Argumente wie `ike/ ik3/` suchen je einen Treffer. `-l 2` fordert je zwei Treffer an. `-c` beachtet Groß- und Kleinschreibung. `-T 60s` begrenzt die Suche nach der Initialisierung. Ein laufendes GPU-Paket kann den Abbruch verzögern. Ohne `-j` erscheinen auch private Schlüssel im Terminal. Mit Strg+C lässt sich das Programm beenden.
 
-To give you a rough idea of how long it will take to generate keys, the following table lists
-estimated timings to find a matching key on a system that reported
-"`Calculating speed: 230,000 calculations per second using 19 CPU cores`" when it started:
+## Linux
 
-| Length  | Case-insensitive | Case-sensitive |
-| :------ | :--------------- | :------------- |
-| 3 chars | 0 seconds        | 1 second       |
-| 4 chars | 9 seconds        | 1 minute       |
-| 5 chars | 5 minutes        | 1.25 hours     |
-| 6 chars | 4 hours          | 3.5 days       |
-| 7 chars | 6 days           | 7 months       |
-| 8 chars | 7 months         | 38 years       |
-| 9 chars | 22 years         | 175 years      |
+Das tar.gz entpacken und in das Verzeichnis mit dem Programm wechseln.
 
-Note that the above timings are for finding a matching key for a single search term.
-Passing multiple search terms will not substantially increase the time to find any single term, but the time to find
-all search terms is the sum of all the estimated times.
-Also, increasing the limit to two (`--limit 2`) will double the estimated time, three will triple the time, etc.
+```sh
+./wg-vanity-hybrid --list-gpus
+./wg-vanity-hybrid --benchmark -t 4 --report benchmark-4.json
+./wg-vanity-hybrid --device hybrid -t 4 --no-estimate -j keys.json '^(ike/|ik3/)'
+```
 
-If any search term contains numbers, the timings would fall somewhere between the case-insensitive and case-sensitive columns.
+## Betriebsarten und Messverfahren
 
-Of course, your mileage will differ, depending on the number, and speed, of your CPU cores.
+- Ohne `--device` läuft die Suche auf der CPU. Mit `--device gpu` berechnet die GPU die öffentlichen Schlüssel und die CPU prüft Präfixe und Treffer. Mit `--device hybrid` laufen zusätzlich die mit `-t` angegebenen CPU-Worker. Beide Pfade teilen die Trefferlimits.
+- `--batch` akzeptiert Vielfache von 64 bis 4.096, voreingestellt sind 4.096. Jedes Schlüsselpaar beginnt mit unabhängigen Zufallsdaten aus Go crypto/rand. Die GPU führt den gleichen WGSL-Code für X25519 aus wie das Portal. [GoGPU](https://github.com/gogpu/wgpu) übersetzt ihn für Vulkan.
+- Der Starttest vergleicht ein vollständiges Paket mit Go crypto/ecdh. Während der Suche prüft die CPU den ersten öffentlichen Schlüssel jedes Pakets und jeden GPU-Treffer mit curve25519-voi. Der Eingabepuffer wird nach dem Durchlauf geleert. Kopien in Betriebssystem, Treiber und Hardware lassen sich nicht ausschließen.
+- Der normale Startbenchmark dauert etwa zwei Sekunden. `--no-estimate` überspringt diese Geschwindigkeitsmessung. Der GPU-Selbsttest bleibt aktiv.
+- `--benchmark` vergleicht standardmäßig CPU, GPU und Hybrid. `--device cpu` oder `--device gpu` beschränkt die Messung. Nach je 500 ms Aufwärmen pro Modus folgen drei Runden mit `vpn`, `test`, `wolke` in rotierender Modusreihenfolge. Pro Lauf sind drei Sekunden vorgesehen. `--sample 5s` verlängert die einzelnen Messungen. Der letzte GPU-Block zählt vollständig einschließlich der benötigten Zeit. Die Summe beider Zähler geteilt durch die reale Laufzeit ergibt den Gesamtdurchsatz. Der Faktor vergleicht Hybrid und CPU bei identischer CPU-Threadzahl über ihre Mediane.
+- `--report` speichert ausschließlich Messdaten, Gerätedaten und die festen Testwörter. Die Testschlüssel werden verworfen. `-j` ist für private Suchergebnisse reserviert. Beide Dateitypen erfordern jeweils einen neuen Dateinamen.
 
-## Regular Expressions
+## Selbst bauen
 
-Since each additional letter in a search term increases the search time exponentially, searching using a regular expression may
-reduce the time considerably. Here are some examples:
+Download-Archive enthalten den Quellcode im Ordner src; im Git-Repository liegen die Quelldateien direkt im Projektverzeichnis. Für die veröffentlichten Dateien wurde Go 1.27.5 unter Linux verwendet. Die folgenden Befehle im jeweiligen Quellordner mit Bash oder sh ausführen.
 
-1. `.*word.*` - find word anywhere in the key (`word.*` and `.*word` will also work)
-2. `^.{0,10}word` - find word anywhere in the first 10 letters of the key
-3. `word1.*word2` - find two words, anywhere in the key
-4. `^[s5][o0][l1]ar` - find 'solar', or the visually similar 's01ar`, at the beginning of the key
-5. `^(best|next)[/+]` - find 'best', or the 'next' best, at the beginning of the key, with `/` or `+` as a delimiter
+```sh
+go mod download
+go mod verify
+CGO_ENABLED=0 go test -tags=wgpu_nodx12,wgpu_nogles,wgpu_nosoftware ./...
+sh build.sh
+```
 
-A good guide on Go's regular expression syntax is at https://pkg.go.dev/regexp/syntax.
+Die beiden Programme liegen danach in dist. Alternativ die EXE direkt in PowerShell bauen.
 
-To include a literal `+` in your regular expression, preface it with a backslash: `^ex\+`.
+```powershell
+$env:CGO_ENABLED = "0"
+go build -mod=readonly -trimpath -buildvcs=false -tags=wgpu_nodx12,wgpu_nogles,wgpu_nosoftware -ldflags="-s -w -X main.appVersion=8bc503b-hybrid.1" -o wg-vanity-hybrid.exe .
+```
 
-NOTE: If your search term contains shell metacharacters, such as `|`, or `^`, you will need to quote it.
-On Windows, you must use double quotes. For example: `"^(a|b)"`.
-
-NOTE: Complex regular expressions, such as those using escape sequences, flags, or character classes, may never match a key.
-To avoid that, consider testing your regex using a tool such as [this one](https://go.dev/play/p/6LJy51Wd08O) on The Go Playground,
-or the same tool on [goplay.tools](https://goplay.tools/snippet/6LJy51Wd08O).
-
-## FAQ
-
-### What characters can I search for?
-
-Valid characters include `A-Z`, `a-z`, `0-9`, `/` and `+`. There are no other characters in a hash.
-
-You can also use regex expressions to search.
-
-### Why does `test` & `tes1` show different probabilities despite having 4 characters each?
-
-With case-insensitive searches (default), a-z have the chance of matching both uppercase and lowercase. A search for "cat" can match `Cat`, `cAT` etc.
-
-### How accurate are the estimated times?
-
-They are not (and cannot be) accurate. Keys are completely randomly generated, and the estimate is based on a law of averages.
-For instance, you could find a match for a one in a billion chance on the very first hit, or it could take you 5 billion attempts.
-It will however give you an indication based on your CPU speed, word count, case sensitivity, and use of numbers or characters.
-
-### Why do I need this?
-
-You don't. I wrote it because I run a WireGuard server, which does not provide any reference as to who the key belongs to (`wg` on the server).
-Using vanity keys, I can at least identify connections. I also wanted to learn more about multi-core processing in Golang.
+Der Shader liegt in gpu/public.wgsl. Nur bei Änderungen an seiner Quelle gpu/x25519.js ist zum Regenerieren `go generate ./gpu` mit Node.js nötig. Für den optionalen Vulkan-Integrationstest `WG_TEST_GPU` auf die gewünschte Gerätenummer setzen. Die Tests vergleichen je zwei Pakete zu 64 und 4.096 öffentlichen Schlüsseln gegen Go crypto/ecdh. Getestet wurde mit SwiftShader unter Linux und Wine. Eine Messung auf einer physischen Radeon steht aus.

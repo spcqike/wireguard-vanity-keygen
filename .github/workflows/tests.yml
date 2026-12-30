@@ -18,4 +18,6 @@ jobs:
           go-version-file: go.mod
 
       - name: Run tests
-        run: go test ./... -v
+        env:
+          CGO_ENABLED: 0
+        run: go test -tags=wgpu_nodx12,wgpu_nogles,wgpu_nosoftware ./... -v
