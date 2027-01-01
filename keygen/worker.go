@@ -11,6 +11,7 @@ import (
 
 // Options struct
 type Options struct {
+	BlockSize     int
 	LimitResults  int
 	Threads       int
 	CaseSensitive bool
@@ -63,7 +64,12 @@ func New(options Options, timeout time.Duration) *Cruncher {
 
 // CalculateSpeed samples the real matcher with independent counters.
 func (c *Cruncher) CalculateSpeed() (int64, time.Duration) {
+	return c.measure(c.BlockSize, 2*time.Second)
+}
+
+func (c *Cruncher) measure(size int, duration time.Duration) (int64, time.Duration) {
 	trial := New(c.Options, 0)
+	trial.BlockSize = size
 	for w := range c.WordMap {
 		trial.WordMap[w] = &AtomicCounter{Value: 1 << 60}
 	}
@@ -82,7 +88,7 @@ func (c *Cruncher) CalculateSpeed() (int64, time.Duration) {
 			defer wg.Done()
 			s := trial.search()
 			var count int64
-			for time.Since(start) < 2*time.Second {
+			for time.Since(start) < duration {
 				count += int64(s.run(s.size, func(Pair) {}))
 			}
 			total.Add(count)

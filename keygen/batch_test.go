@@ -3,6 +3,7 @@ package keygen
 import (
 	"crypto/ecdh"
 	"encoding/base64"
+	"io"
 	"regexp"
 	"testing"
 )
@@ -79,5 +80,27 @@ func TestFullPrefix(t *testing.T) {
 		if c.search().match(pub) == nil {
 			t.Fatalf("prefix %d", i)
 		}
+	}
+}
+
+func TestBlockChoices(t *testing.T) {
+	for _, n := range []int{-1, 1, 63, 255, 1025, 4097, 8192} {
+		if ValidBlock(n) {
+			t.Fatal(n)
+		}
+	}
+	for _, n := range []int{64, 128, 256, 512, 1024, 2048, 4096} {
+		c := New(Options{Cores: 2, BlockSize: n}, 0)
+		c.WordMap["ab"] = &AtomicCounter{Value: 2}
+		if c.search().size != n {
+			t.Fatal(n)
+		}
+		c.measure(n, 1000000)
+		if c.WordMap["ab"].Get() != 2 || len(c.CollectToSlice()) != 2 {
+			t.Fatal(n)
+		}
+	}
+	if summarizeBlocks(io.Discard, []int{64, 1024}, map[int][]int64{64: {1, 999, 3}, 1024: {6, 5, 4}}) != 1024 {
+		t.Fatal("median")
 	}
 }

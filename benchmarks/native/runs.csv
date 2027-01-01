@@ -29,3 +29,13 @@ round,sequence,version,pattern,candidates_per_s
 4,72,fast.2,prefix,5716401
 5,99,fast.2,prefix,5689676
 5,100,fast.2,regex,3422396
+1,7,fast.3,prefix,6561469
+1,8,fast.3,regex,6380397
+2,37,fast.3,regex,6908247
+2,38,fast.3,prefix,6908206
+3,63,fast.3,prefix,6931213
+3,64,fast.3,regex,6711309
+4,69,fast.3,regex,6935716
+4,70,fast.3,prefix,7093610
+5,101,fast.3,prefix,7124897
+5,102,fast.3,regex,6910903

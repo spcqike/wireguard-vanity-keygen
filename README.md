@@ -1,8 +1,8 @@
-# wg-vanity · 8bc503b-fast.2
+# wg-vanity · 8bc503b-fast.3
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die CPU-Suche in fast.2 arbeitet inkrementell nach dem [Vorschlag von axllent](https://github.com/axllent/wireguard-vanity-keygen/issues/1#issuecomment-8248455521). Jeder Worker beginnt jeden Block mit einem neuen Zufallswert aus crypto/rand. Die bis zu 1.024 Kandidaten innerhalb eines Blocks sind verwandt. Deshalb verlässt höchstens ein Treffer den Block, auch bei überlappenden Suchmustern. Alle übrigen Kandidaten werden verworfen. Go crypto/ecdh prüft jedes ausgegebene Paar. Diese Implementierung wurde nicht unabhängig auditiert.
+Die CPU-Suche in fast.3 arbeitet inkrementell nach dem [Vorschlag von axllent](https://github.com/axllent/wireguard-vanity-keygen/issues/1#issuecomment-8248455521). Jeder Worker beginnt jeden Block mit einem neuen Zufallswert aus crypto/rand. Die bis zu 4.096 Kandidaten innerhalb eines Blocks sind verwandt. Deshalb verlässt höchstens ein Treffer den Block, auch bei überlappenden Suchmustern. Alle übrigen Kandidaten werden verworfen. Go crypto/ecdh prüft jedes ausgegebene Paar. Diese Implementierung wurde nicht unabhängig auditiert.
 
 Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
@@ -38,5 +38,19 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.2" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.3" -o wg-vanity.exe .
 ```
+
+
+## CPU-Blöcke in fast.3
+
+Der Vorfilter prüft zunächst das erste mögliche Base64-Zeichen. Die reguläre Suche prüft alle verbleibenden Kandidaten. Komplexe reguläre Ausdrücke verwenden den vollständigen Vergleich.
+
+Mit `--benchmark-blocks -t 4` vergleichst du 64, 128, 256, 512, 1.024, 2.048 und 4.096 Kandidaten pro Block. Ohne Argument gilt das Präfix `test`. Eigene Suchmuster werden gemeinsam wie bei der Suche geprüft. Der Test verwirft alle Treffer. Die Reihenfolge wechselt in jeder der drei Runden. Nach je 250 ms Aufwärmen folgt eine Sekunde Messzeit einschließlich des letzten Blocks. Verglichen wird der Median mit 1.024 als Referenz. Laufzeit etwa 27 Sekunden. Für vergleichbare Ergebnisse lasse die Threadzahl und die Stromversorgung unverändert.
+
+```powershell
+.\wg-vanity.exe --benchmark-blocks -t 4 '^(ike/|ik3/)'
+.\wg-vanity.exe --block 1024 -t 4 -j keys.json '^(ike/|ik3/)'
+```
+
+Ersetze 1024 durch die Empfehlung. Die zweite Zeile speichert einen echten Treffer in einer neuen Datei mit privatem Schlüssel. Ohne explizite Blockgröße gilt für einzelne Präfixe mit einem Zeichen 32, mit zwei Zeichen 256 und sonst 1.024.

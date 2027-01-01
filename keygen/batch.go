@@ -12,7 +12,12 @@ import (
 	"filippo.io/edwards25519/field"
 )
 
-const blockSize = 1024
+const blockSize = 4096
+const DefaultBlock = 1024
+
+func ValidBlock(n int) bool {
+	return n >= 64 && n <= blockSize && n&(n-1) == 0
+}
 
 var step = new(ed.Point).MultByCofactor(ed.NewGeneratorPoint())
 
@@ -82,6 +87,7 @@ func verified(k PrivateKey, pub Key) Pair {
 }
 
 type search struct {
+	mask uint64
 	block
 	c      *Cruncher
 	size   int
@@ -90,7 +96,7 @@ type search struct {
 }
 
 func (c *Cruncher) search() *search {
-	s := &search{c: c, size: blockSize}
+	s := &search{c: c, size: DefaultBlock}
 	if len(c.WordMap) == 1 && len(c.RegexpMap) == 0 {
 		for w, counter := range c.WordMap {
 			s.prefix, s.only = w, counter
@@ -101,6 +107,10 @@ func (c *Cruncher) search() *search {
 			s.size = 256
 		}
 	}
+	if ValidBlock(c.BlockSize) {
+		s.size = c.BlockSize
+	}
+	s.compilePrefix()
 	return s
 }
 
@@ -162,6 +172,9 @@ func (s *search) run(n int, cb func(Pair)) int {
 	inv := s.prepare(k, n)
 	for i := n - 1; i >= 0; i-- {
 		pub := s.public(i, &inv)
+		if s.mask != 0 && s.mask>>(pub[0]>>2)&1 == 0 {
+			continue
+		}
 		if counter := s.match(pub); counter != nil {
 			if counter.Dec() >= 0 {
 				cb(verified(k.offset(i), pub))

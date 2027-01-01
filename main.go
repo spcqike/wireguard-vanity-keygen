@@ -41,10 +41,12 @@ func main() {
 		os.Exit(0)
 	}
 
-	var summary, showVersion, noEstimate, benchmark bool
+	var summary, showVersion, noEstimate, benchmark, blocks bool
 	var jsonFile string
 	flag.BoolVarP(&summary, "summary", "s", false, "print results when all are found (default false)")
 	flag.BoolVarP(&options.CaseSensitive, "case-sensitive", "c", false, "case sensitive match (default false)")
+	flag.BoolVar(&blocks, "benchmark-blocks", false, "compare CPU blocks 64 to 4096, 3 rounds of 1 s (default search: test)")
+	flag.IntVar(&options.BlockSize, "block", 0, "CPU block size (64,128,256,512,1024,2048,4096 or 0 for automatic)")
 	flag.BoolVar(&benchmark, "benchmark", false, "measure each search for two seconds and discard all results (default: vpn test wolke)")
 	flag.BoolVar(&noEstimate, "no-estimate", false, "start searching immediately without the two-second speed estimate")
 	flag.IntVarP(&options.Threads, "threads", "t", options.Cores, "threads")
@@ -61,9 +63,23 @@ func main() {
 		return
 	}
 
+	if options.BlockSize != 0 && !keygen.ValidBlock(options.BlockSize) {
+		fmt.Fprintln(os.Stderr, "invalid --block, use 0 or a power of two from 64 through 4096")
+		os.Exit(2)
+	}
+	if blocks {
+		if benchmark || options.BlockSize != 0 {
+			fmt.Fprintln(os.Stderr, "--benchmark-blocks conflicts with --benchmark or --block")
+			os.Exit(2)
+		}
+		benchmark = true
+		if len(args) == 0 {
+			args = []string{"test"}
+		}
+	}
 	if benchmark {
 		if noEstimate || jsonFile != "" || options.Timeout != "" || summary {
-			fmt.Fprintln(os.Stderr, "--benchmark cannot be combined with --no-estimate, --json, --summary or --timeout")
+			fmt.Fprintln(os.Stderr, "benchmark modes cannot be combined with --no-estimate, --json, --summary or --timeout")
 			os.Exit(2)
 		}
 		if len(args) == 0 {
@@ -96,6 +112,8 @@ func main() {
 		fmt.Printf("Case-%s search, exiting after %d %s\n",
 			cs, options.LimitResults, keygen.Plural("result", int64(options.LimitResults)))
 
+	} else if blocks {
+		fmt.Printf("CPU block benchmark %s, %d threads, all results discarded.\n", appVersion, options.Cores)
 	} else {
 		fmt.Printf("CPU benchmark %s, %d threads, 2 s per search. All results discarded.\n", appVersion, options.Cores)
 	}
@@ -111,7 +129,7 @@ func main() {
 				sword = strings.ToLower(sword)
 			}
 			c.WordMap[sword] = &keygen.AtomicCounter{Value: int64(options.LimitResults)}
-			if benchmark {
+			if benchmark && !blocks {
 				rate, _ := c.CalculateSpeed()
 				fmt.Printf("%s  %d keys/s\n", word, rate)
 				delete(c.WordMap, sword)
@@ -147,11 +165,14 @@ func main() {
 			os.Exit(2)
 		}
 		c.RegexpMap[re] = &keygen.AtomicCounter{Value: int64(options.LimitResults)}
-		if benchmark {
+		if benchmark && !blocks {
 			rate, _ := c.CalculateSpeed()
 			fmt.Printf("%s  %d keys/s\n", word, rate)
 			delete(c.RegexpMap, re)
 		}
+	}
+	if blocks {
+		c.BenchmarkBlocks(os.Stdout)
 	}
 	if benchmark {
 		return
