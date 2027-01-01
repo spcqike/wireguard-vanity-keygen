@@ -14,7 +14,8 @@ type regexMatcher struct {
 	counter *AtomicCounter
 
 	// fast gives the same results as regex for the text being searched
-	fast *regexp.Regexp
+	fast    *regexp.Regexp
+	literal []byte
 	// prefixFilter is empty, allowing any key, if nothing is known about the first characters
 	prefixFilter
 }
@@ -39,7 +40,8 @@ func newRegexMatcher(regex *regexp.Regexp, counter *AtomicCounter, caseSensitive
 
 	if tree.Op == syntax.OpConcat && tree.Sub[0].Op == syntax.OpBeginText {
 		m.prefixFilter, _ = leadingConcat(tree.Sub[1:], alphabet)
-		m.prefixFilter = m.prefixFilter[:min(len(m.prefixFilter), maxFilterChars)]
+	} else if literal, _ := m.fast.LiteralPrefix(); len(literal) >= 2 {
+		m.literal = []byte(literal)
 	}
 	return m
 }
@@ -88,6 +90,25 @@ func leadingChars(re *syntax.Regexp, alphabet string) (prefixFilter, bool) {
 	case syntax.OpCapture:
 		return leadingChars(re.Sub[0], alphabet)
 
+	case syntax.OpRepeat:
+		// Only a fixed-width subexpression allows the next position to
+		// be inferred. For a variable count, keep the mandatory portion.
+		if re.Min == 0 {
+			return nil, false
+		}
+		unit, complete := leadingChars(re.Sub[0], alphabet)
+		if !complete || len(unit) == 0 {
+			return unit, false
+		}
+		var filter prefixFilter
+		for range re.Min {
+			filter = append(filter, unit...)
+			if len(filter) >= maxKeyChars {
+				return filter[:maxKeyChars], false
+			}
+		}
+		return filter, re.Min == re.Max
+
 	case syntax.OpPlus:
 		filter, _ := leadingChars(re.Sub[0], alphabet)
 		return filter, false
@@ -118,6 +139,9 @@ func leadingConcat(subs []*syntax.Regexp, alphabet string) (prefixFilter, bool) 
 	for _, sub := range subs {
 		next, complete := leadingChars(sub, alphabet)
 		filter = append(filter, next...)
+		if len(filter) >= maxKeyChars {
+			return filter[:maxKeyChars], false
+		}
 		if !complete {
 			return filter, false
 		}

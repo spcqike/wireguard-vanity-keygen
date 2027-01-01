@@ -1,0 +1,5 @@
+runtime,pattern,block,version,threads,run1,run2,run3,median_per_s
+native,^.{4}claw,1024,fast.7,3,6683627,6861437,6778342,6778342
+native,^.{4}claw,1024,fast.8,3,29303223,28921387,29116939,29116939
+native,.*test.*,1024,fast.7,3,6905320,6918558,6937447,6918558
+native,.*test.*,1024,fast.8,3,11762750,11836189,10808507,11762750

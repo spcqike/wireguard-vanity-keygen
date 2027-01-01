@@ -1,6 +1,7 @@
 package keygen
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"crypto/subtle"
 	"encoding/base64"
@@ -26,6 +27,7 @@ func verified(k PrivateKey, pub Key) Pair {
 type search struct {
 	last    *AtomicCounter
 	filter  prefixFilter
+	offset  int // byte offset of the aligned Base64 filter window
 	walker  *keyWalker
 	words   map[string]*AtomicCounter
 	regexes []regexMatcher
@@ -98,6 +100,18 @@ func (s *search) active() bool {
 	return false
 }
 
+// Encoded keys contain only ASCII. Avoid a conditional branch per letter
+// when a broad expression requires the entire key to be encoded.
+var lowerASCII = func() (table [256]byte) {
+	for i := range table {
+		table[i] = byte(i)
+		if i >= 'A' && i <= 'Z' {
+			table[i] += 'a' - 'A'
+		}
+	}
+	return table
+}()
+
 func (s *search) match(pub Key) *AtomicCounter {
 	var buf [44]byte
 	n := len(pub)
@@ -110,9 +124,7 @@ func (s *search) match(pub Key) *AtomicCounter {
 	base64.StdEncoding.Encode(encoded, pub[:n])
 	if !s.c.CaseSensitive {
 		for i, b := range encoded {
-			if b >= 'A' && b <= 'Z' {
-				encoded[i] = b + 32
-			}
+			encoded[i] = lowerASCII[b]
 		}
 	}
 	if s.only != nil {
@@ -127,11 +139,27 @@ func (s *search) match(pub Key) *AtomicCounter {
 		}
 	}
 	for _, m := range s.regexes {
-		if m.counter.Get() > 0 && m.fast.Match(encoded) && m.regex.Match(encoded) {
+		if m.counter.Get() <= 0 {
+			continue
+		}
+		// LiteralPrefix is mandatory even for an unanchored match.
+		// Confirm every possible hit against the original expression.
+		if len(m.literal) != 0 {
+			if !bytes.Contains(encoded, m.literal) {
+				continue
+			}
+		} else if m.fast != m.regex && !m.fast.Match(encoded) {
+			continue
+		}
+		if m.regex.Match(encoded) {
 			return m.counter
 		}
 	}
 	return nil
+}
+
+func (s *search) candidate(pub *Key) bool {
+	return s.filter.mayMatch(binary.BigEndian.Uint64(pub[s.offset:]))
 }
 
 // Count only candidates actually compared. Drop unused neighbours even
@@ -144,7 +172,7 @@ func (s *search) run(n int, cb func(Pair)) int {
 	w.fill()
 	for i := range w.public {
 		pub := &w.public[i]
-		if !s.filter.mayMatch(binary.BigEndian.Uint64(pub[:8])) {
+		if !s.candidate(pub) {
 			continue
 		}
 		if counter := s.match(*pub); counter != nil {

@@ -55,25 +55,34 @@ type montgomeryPoint struct {
 	u, v fp.Elt
 }
 
-// set converts p, which can not be the identity:
-//
-//	u = (Z+Y) / (Z-Y)
-//	v = sqrt(-(A+2)) * u * Z/X
-func (m *montgomeryPoint) set(p *edwards25519.Point) {
+// conversion holds the inputs for the existing coordinate conversion.
+// Separate the division so public table entries can share an inversion.
+type conversion struct {
+	x, z, sum, denominator field.Element
+}
+
+func (c *conversion) prepare(p *edwards25519.Point) {
 	x, y, z, _ := p.ExtendedCoordinates()
-	var sum, inv field.Element
-	sum.Add(z, y)
-	inv.Subtract(z, y)
-	inv.Multiply(&inv, x)
-	inv.Invert(&inv) // 1 / (X * (Z-Y))
-	inv.Multiply(&inv, &sum)
-	var u, v field.Element
-	u.Multiply(&inv, x)
-	v.Multiply(&inv, z)
+	c.x, c.z = *x, *z
+	c.sum.Add(z, y)
+	c.denominator.Subtract(z, y)
+	c.denominator.Multiply(&c.denominator, x)
+}
+
+// The caller supplies 1 / (X * (Z-Y)). The input must not be the identity.
+func (c *conversion) finish(m *montgomeryPoint, inverse *field.Element) {
+	var scale, u, v field.Element
+	scale.Multiply(inverse, &c.sum)
+	u.Multiply(&scale, &c.x)
+	v.Multiply(&scale, &c.z)
 	v.Multiply(&v, sqrtMinusAPlus2)
-	// Both libraries use canonical little-endian bytes at the boundary.
-	// Keep the table and subsequent blocks in CIRCL's compact representation.
 	m.u, m.v = fp.Elt(u.Bytes()), fp.Elt(v.Bytes())
+}
+
+func (m *montgomeryPoint) set(p *edwards25519.Point) {
+	var c conversion
+	c.prepare(p)
+	c.finish(m, new(field.Element).Invert(&c.denominator))
 }
 
 // Each supported block size has its own immutable table, shared by workers.
@@ -96,15 +105,34 @@ func buildOffsets(walkerBatchSize int) []montgomeryPoint {
 	step := edwards25519.NewGeneratorPoint()
 	step.MultByCofactor(step) // the cofactor is 8, the same as walkerStep
 
-	p := new(edwards25519.Point).Set(step)
-	for i := range walkerPairs {
-		offsets[i].set(p)
-		p.Add(p, step)
+	// Only fixed public offsets enter this scratch buffer. Use the same
+	// batch inversion as fill, in small chunks so startup memory is bounded.
+	var chunk [64]struct {
+		conversion
+		product field.Element
 	}
-	// p is now (walkerPairs+1) * step
-	for range walkerBatchSize - walkerPairs - 1 {
-		p.Add(p, step)
+	p := edwards25519.NewIdentityPoint()
+	for start := 0; start < walkerPairs; start += len(chunk) {
+		group := chunk[:min(len(chunk), walkerPairs-start)]
+		product := new(field.Element).One()
+		for i := range group {
+			p.Add(p, step)
+			entry := &group[i]
+			entry.prepare(p)
+			entry.product = *product
+			product.Multiply(product, &entry.denominator)
+		}
+		product.Invert(product)
+		for i := len(group) - 1; i >= 0; i-- {
+			entry := &group[i]
+			var inverse field.Element
+			inverse.Multiply(product, &entry.product)
+			entry.finish(&offsets[start+i], &inverse)
+			product.Multiply(product, &entry.denominator)
+		}
 	}
+	// All supported blocks are even. The final entry advances one block.
+	p.Add(p, p)
 	offsets[walkerPairs].set(p)
 	return offsets
 }

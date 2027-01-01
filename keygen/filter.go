@@ -29,4 +29,14 @@ func (s *search) compilePrefix() {
 		s.regexes = append(s.regexes, m)
 		merge(m.prefixFilter)
 	}
+
+	// Four Base64 symbols occupy three bytes. Skip complete wildcard
+	// groups, leaving at least eight bytes for the unaligned uint64 load.
+	// The full expression still checks any remaining symbols and padding.
+	for len(s.filter) >= 4 && s.offset+3 <= KeySize-8 &&
+		s.filter[0]&s.filter[1]&s.filter[2]&s.filter[3] == anyBase64Char {
+		s.filter = s.filter[4:]
+		s.offset += 3
+	}
+	s.filter = s.filter[:min(len(s.filter), maxFilterChars)]
 }

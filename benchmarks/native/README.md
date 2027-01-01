@@ -16,6 +16,7 @@ normal variation on a shared VM. Small changes can be noise.
 | fast.5 | 7,114,199 | +1.8% | 6,759,926 | -1.8% |
 | fast.6 | 25,704,025 | +261.3% | 25,447,157 | +276.4% |
 | fast.7 | 29,069,280 | +13.1% | 29,074,403 | +14.3% |
+| fast.8 | 29,219,264 | +0.5% | 29,199,661 | +0.4% |
 
 ## How to read the data
 
@@ -67,3 +68,4 @@ For the other patterns omit `--expand` and use the pattern and block
 from the CSV. Each run lasts two seconds.
 
 - [release-7.csv](release-7.csv) compares fast.6 with fast.7 on Linux.
+- [release-8.csv](release-8.csv) compares fast.7 with fast.8 on Linux.

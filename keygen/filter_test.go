@@ -2,7 +2,7 @@
 package keygen
 
 import (
-	"encoding/binary"
+	"fmt"
 	"math/bits"
 	"regexp"
 	"strings"
@@ -42,7 +42,7 @@ func TestRegexMatcher(t *testing.T) {
 					if !caseSensitive {
 						key = strings.ToLower(key)
 					}
-					if got, want := s.filter.mayMatch(binary.BigEndian.Uint64(keys[i][:8])) && s.match(keys[i]) != nil, re.MatchString(key); got != want {
+					if got, want := s.candidate(&keys[i]) && s.match(keys[i]) != nil, re.MatchString(key); got != want {
 						t.Fatalf("%s (case-sensitive %v) on %s = %v, want %v", re, caseSensitive, key, got, want)
 					}
 				}
@@ -67,15 +67,73 @@ func TestRegexPrefixFilter(t *testing.T) {
 		{`(?i)^abcdefghijklmnop`, []int{2, 2, 2, 2, 2, 2, 2, 2, 2, 2}},
 	}
 	for _, tt := range tests {
-		m := newRegexMatcher(regexp.MustCompile(tt.pattern), nil, false)
-		if len(m.prefixFilter) != len(tt.want) {
-			t.Errorf("%s: filter has %d characters, want %d", tt.pattern, len(m.prefixFilter), len(tt.want))
+		c := New(Options{}, 0)
+		c.RegexpMap[regexp.MustCompile(tt.pattern)] = &AtomicCounter{Value: 1}
+		m := c.search()
+		if len(m.filter) != len(tt.want) {
+			t.Errorf("%s: filter has %d characters, want %d", tt.pattern, len(m.filter), len(tt.want))
 			continue
 		}
-		for i, mask := range m.prefixFilter {
+		for i, mask := range m.filter {
 			if got := bits.OnesCount64(mask); got != tt.want[i] {
 				t.Errorf("%s: character %d allows %d values, want %d", tt.pattern, i, got, tt.want[i])
 			}
 		}
+	}
+}
+
+// Exercise matching and non-matching keys at every possible byte alignment.
+// Build the expected results using the original regexp, independent of filters.
+func TestWindowAndLiteralMatches(t *testing.T) {
+	var key Key
+	for i := range key {
+		key[i] = byte(i*113 + 37)
+	}
+	source := key.String()
+	for _, exact := range []bool{false, true} {
+		text, flag := source, ""
+		if !exact {
+			text, flag = strings.ToLower(source), "(?i)"
+		}
+		patterns := []string{
+			"^(....){2}" + regexp.QuoteMeta(source[8:12]),
+			"^.{2,6}" + regexp.QuoteMeta(source[3:7]),
+			"^(.|..){4}" + regexp.QuoteMeta(source[5:9]),
+			"^.{1000}z", "^(?:...){0}" + regexp.QuoteMeta(source[:3]),
+			"^(.{2}){2}" + regexp.QuoteMeta(source[4:6]),
+			"^(?:.{4}|.{8})" + regexp.QuoteMeta(source[8:10]),
+			regexp.QuoteMeta(source[27:31]) + ".*" + regexp.QuoteMeta(source[34:36]),
+			regexp.QuoteMeta(source[3:9]), "xyz.*xyz", "^.{42}.=$",
+		}
+		for i := 1; i <= 42; i++ {
+			patterns = append(patterns, fmt.Sprintf("^.{%d}%s", i, regexp.QuoteMeta(source[i:min(i+3, 43)])))
+		}
+		for _, pattern := range patterns {
+			re := regexp.MustCompile(flag + pattern)
+			c := New(Options{CaseSensitive: exact}, 0)
+			c.RegexpMap[re] = &AtomicCounter{Value: 1}
+			s := c.search()
+			if s.offset < 0 || s.offset > KeySize-8 || s.offset%3 != 0 || len(s.filter) > maxFilterChars {
+				t.Fatalf("invalid filter at %d for %q", s.offset, pattern)
+			}
+			if got, want := s.candidate(&key) && s.match(key) != nil, re.MatchString(text); got != want {
+				t.Fatalf("%s, exact=%v: got %v want %v", pattern, exact, got, want)
+			}
+		}
+	}
+}
+
+func TestWindowWithOtherTargets(t *testing.T) {
+	c := New(Options{CaseSensitive: true}, 0)
+	c.RegexpMap[regexp.MustCompile("^.{12}xyz")] = &AtomicCounter{Value: 1}
+	single := c.search()
+	if single.offset != 9 || len(single.filter) != 3 {
+		t.Fatalf("no window using the fixed offset: %d / %d", single.offset, len(single.filter))
+	}
+	c.WordMap["AAA"] = &AtomicCounter{Value: 1}
+	s := c.search()
+	var key Key
+	if !s.candidate(&key) || s.match(key) != c.WordMap["AAA"] {
+		t.Fatal("skipped literal prefix in a mixed search")
 	}
 }

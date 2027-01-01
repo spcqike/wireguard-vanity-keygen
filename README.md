@@ -1,8 +1,8 @@
-# wg-vanity · 846a5c9-fast.7
+# wg-vanity · 846a5c9-fast.8
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die CPU-Suche in fast.7 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Für die Berechnung innerhalb eines Blocks verwendet fast.7 das Paket `math/fp25519` aus Cloudflare CIRCL v1.6.5. Die Umwandlung in das kompakte 32-Byte-Format erfolgt beim Aufbau der Tabelle und beim Neustart einer Folge. Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
+Die CPU-Suche in fast.8 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Für die Berechnung innerhalb eines Blocks verwendet fast.8 das Paket `math/fp25519` aus Cloudflare CIRCL v1.6.5. Beim Start fasst der Generator die Umwandlung der öffentlichen Tabelleneinträge in Gruppen von bis zu 64 zusammen. Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
 
 Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
@@ -38,7 +38,7 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.7" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.8" -o wg-vanity.exe .
 ```
 
 
@@ -78,7 +78,11 @@ Drücke einmal Strg+C und warte auf die Abschlussmeldung. Auch ein Zeitlimit wie
 
 ## CPU-Blöcke ab fast.3
 
-Der Vorfilter prüft bis zu zehn Base64-Zeichen vor der Kodierung. Die reguläre Suche prüft alle verbleibenden Kandidaten. Komplexe reguläre Ausdrücke verwenden den vollständigen Vergleich.
+Der Vorfilter prüft bis zu zehn Base64-Zeichen vor der Kodierung. In fast.8 kann er feste Wiederholungen und Platzhalter am Anfang berücksichtigen. Zum Beispiel verlangt `^.{4}claw` die Zeichenfolge `claw` ab Position fünf. `.*test.*` sucht die Zeichenfolge im gesamten öffentlichen Schlüssel. Der Generator prüft mögliche Treffer immer noch mit dem vollständigen Ausdruck.
+
+```powershell
+.\wg-vanity.exe --benchmark -t 4 '^(ike/|ik3/)' '^.{4}claw' '.*test.*'
+```
 
 Mit `--benchmark-blocks -t 4` vergleichst du 64, 128, 256, 512, 1.024, 2.048 und 4.096 Kandidaten pro Block. Ohne Argument gilt das Präfix `test`. Eigene Suchmuster werden gemeinsam wie bei der Suche geprüft. Der Test verwirft alle Treffer. Die Reihenfolge wechselt in jeder der drei Runden. Nach je 250 ms Aufwärmen folgt eine Sekunde Messzeit einschließlich des letzten Blocks. Verglichen wird der Median mit 1.024 als Referenz. Laufzeit etwa 27 Sekunden. Für vergleichbare Ergebnisse lasse die Threadzahl und die Stromversorgung unverändert.
 
