@@ -87,6 +87,7 @@ func verified(k PrivateKey, pub Key) Pair {
 }
 
 type search struct {
+	last *AtomicCounter
 	mask uint64
 	block
 	c      *Cruncher
@@ -177,6 +178,7 @@ func (s *search) run(n int, cb func(Pair)) int {
 		}
 		if counter := s.match(pub); counter != nil {
 			if counter.Dec() >= 0 {
+				s.last = counter
 				cb(verified(k.offset(i), pub))
 			}
 			return n - i

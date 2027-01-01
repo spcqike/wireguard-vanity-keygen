@@ -1,8 +1,8 @@
-# wg-vanity · 8bc503b-fast.3
+# wg-vanity · 8bc503b-fast.4
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die CPU-Suche in fast.3 arbeitet inkrementell nach dem [Vorschlag von axllent](https://github.com/axllent/wireguard-vanity-keygen/issues/1#issuecomment-8248455521). Jeder Worker beginnt jeden Block mit einem neuen Zufallswert aus crypto/rand. Die bis zu 4.096 Kandidaten innerhalb eines Blocks sind verwandt. Deshalb verlässt höchstens ein Treffer den Block, auch bei überlappenden Suchmustern. Alle übrigen Kandidaten werden verworfen. Go crypto/ecdh prüft jedes ausgegebene Paar. Diese Implementierung wurde nicht unabhängig auditiert.
+Die CPU-Suche in fast.4 arbeitet inkrementell nach dem [Vorschlag von axllent](https://github.com/axllent/wireguard-vanity-keygen/issues/1#issuecomment-8248455521). Jeder Worker beginnt jeden Block mit einem neuen Zufallswert aus crypto/rand. Die bis zu 4.096 Kandidaten innerhalb eines Blocks sind verwandt. Deshalb verlässt höchstens ein Treffer den Block, auch bei überlappenden Suchmustern. Alle übrigen Kandidaten werden verworfen. Go crypto/ecdh prüft jedes ausgegebene Paar. Diese Implementierung wurde nicht unabhängig auditiert.
 
 Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
@@ -38,11 +38,26 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.3" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.4" -o wg-vanity.exe .
 ```
 
 
-## CPU-Blöcke in fast.3
+## Native CPU-Suche mit Zwischenständen ab fast.4
+
+In PowerShell starten und später mit der zweiten Zeile fortsetzen. Unter Linux und macOS ersetze `.\wg-vanity.exe` durch `./wg-vanity`.
+
+```powershell
+.\wg-vanity.exe --no-estimate -t 4 --block 1024 -l 2 -j suche.json vpn '^(ike/|ik3/)'
+.\wg-vanity.exe --resume suche.json
+```
+
+Der erste Aufruf verlangt zwei Treffer je Suchmuster. Eine geklammerte Alternative zählt als ein Muster. Mit `-j` legt fast.4 die JSON-Datei vor der Suche neu an. Bestehende Dateien bleiben geschützt. Die Datei enthält private Schlüssel. Verwende einen geschützten lokalen Ordner. Lass die Datei und die leere Sperrdatei mit der Endung `.lock` während der Suche unverändert. Die Sperrdatei darf nach dem Ende liegen bleiben. Eine neue Suche benötigt einen neuen Dateinamen.
+
+Während der Suche zeigt das Terminal jede Sekunde die aktive Laufzeit, den aktuellen Durchsatz, die Zahl der geprüften Kandidaten und den Stand je Muster. Mit `-j` bleiben Schlüssel aus der Konsole. Die Datei enthält unter `results` die Paare und ihren nullbasierten `patternIndex` in `patterns`. Die gleich geordneten `counts` zeigen die Treffer je Muster. Nach jedem Treffer, mindestens einmal pro Minute sowie beim regulären Beenden wird die Datei über eine temporäre Datei im selben Ordner aktualisiert. Ein Speicherfehler stoppt die Suche. Bei einem harten Abbruch zählt der letzte erfolgreiche Speicherstand. Eine zurückgebliebene temporäre Datei kann ebenfalls private Schlüssel enthalten.
+
+Drücke einmal Strg+C und warte auf die Abschlussmeldung. Auch ein Zeitlimit wie `-T 30m` speichert den Zwischenstand. `--resume` liest die Muster, Schreibweise und Limits, prüft die gespeicherten Paare und setzt nur offene Treffer mit frischem Zufall fort. Es wird kein Generatorzustand gespeichert. Versuche und aktive Laufzeit werden aus dem letzten Speicherstand weitergezählt. Nach einem Absturz kann die Datei noch den Status `running` haben und lässt sich trotzdem fortsetzen. Die Optionen `-t` und `--block` können beim Fortsetzen geändert werden. Ein Zeitlimit gilt pro Aufruf. Ohne JSON-Datei ist kein Neustart mit Zwischenstand möglich. JSON aus fast.3, Browser und Hybrid enthält die nötigen Suchdaten nicht.
+
+## CPU-Blöcke ab fast.3
 
 Der Vorfilter prüft zunächst das erste mögliche Base64-Zeichen. Die reguläre Suche prüft alle verbleibenden Kandidaten. Komplexe reguläre Ausdrücke verwenden den vollständigen Vergleich.
 

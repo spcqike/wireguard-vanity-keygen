@@ -2,10 +2,9 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
+
 	"regexp"
 	"runtime"
 	"strings"
@@ -42,7 +41,8 @@ func main() {
 	}
 
 	var summary, showVersion, noEstimate, benchmark, blocks bool
-	var jsonFile string
+	var jsonFile, resume string
+	flag.StringVar(&resume, "resume", "", "resume a fast.4 JSON file, e.g. --resume keys.json")
 	flag.BoolVarP(&summary, "summary", "s", false, "print results when all are found (default false)")
 	flag.BoolVarP(&options.CaseSensitive, "case-sensitive", "c", false, "case sensitive match (default false)")
 	flag.BoolVar(&blocks, "benchmark-blocks", false, "compare CPU blocks 64 to 4096, 3 rounds of 1 s (default search: test)")
@@ -52,7 +52,7 @@ func main() {
 	flag.IntVarP(&options.Threads, "threads", "t", options.Cores, "threads")
 	flag.IntVarP(&options.LimitResults, "limit", "l", 1, "limit results to n (exists after)")
 	flag.StringVarP(&options.Timeout, "timeout", "T", "", "quit after n minutes (allowed suffixes: s/m/h) (default \"\")")
-	flag.StringVarP(&jsonFile, "json", "j", "", "write key pairs only to a new JSON file")
+	flag.StringVarP(&jsonFile, "json", "j", "", "create new resumable JSON, save every hit and keep keys off screen")
 	flag.BoolVarP(&showVersion, "version", "v", false, "show app version")
 
 	flag.Parse(os.Args[1:])
@@ -63,6 +63,39 @@ func main() {
 		return
 	}
 
+	var store *checkpoint
+	var state progress
+	if resume != "" {
+		if jsonFile != "" || benchmark || blocks || len(args) > 0 || flag.Changed("limit") || flag.Changed("case-sensitive") {
+			fatal("use --resume FILE without -j, search terms, -l, -c or benchmarks")
+		}
+		jsonFile = resume
+	}
+	if jsonFile != "" && !benchmark && !blocks {
+		var err error
+		store, err = openCheckpoint(jsonFile)
+		if err != nil {
+			fatal(err)
+		}
+		defer store.lock.Close()
+		if resume != "" {
+			if err := store.load(&state); err != nil {
+				fatal(err)
+			}
+			args = state.Patterns
+			options.LimitResults = state.Limit
+			options.CaseSensitive = state.Exact
+			if !flag.Changed("block") {
+				options.BlockSize = state.Block
+			}
+			if !flag.Changed("threads") {
+				options.Threads = min(state.Threads, maxThreads)
+			}
+		}
+	}
+	if options.LimitResults < 1 {
+		fatal("limit must be positive")
+	}
 	if options.BlockSize != 0 && !keygen.ValidBlock(options.BlockSize) {
 		fmt.Fprintln(os.Stderr, "invalid --block, use 0 or a power of two from 64 through 4096")
 		os.Exit(2)
@@ -97,6 +130,9 @@ func main() {
 	options.Cores = options.Threads
 
 	timeout, err := parseTimeout(options.Timeout)
+	if err == nil && timeout < 0 {
+		fatal("timeout must not be negative")
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Invalid timeout value: %s\n", err)
 		os.Exit(2)
@@ -117,8 +153,12 @@ func main() {
 	} else {
 		fmt.Printf("CPU benchmark %s, %d threads, 2 s per search. All results discarded.\n", appVersion, options.Cores)
 	}
+	var targets []target
 	for _, word := range args {
 		word = strings.Trim(word, " ")
+		if word == "" {
+			fatal("empty pattern")
+		}
 		sword := word
 		if !keygen.IsRegex(sword) {
 			if !keygen.IsValidSearch(sword) {
@@ -128,7 +168,11 @@ func main() {
 			if !options.CaseSensitive {
 				sword = strings.ToLower(sword)
 			}
+			if _, exists := c.WordMap[sword]; exists && !benchmark {
+				continue
+			}
 			c.WordMap[sword] = &keygen.AtomicCounter{Value: int64(options.LimitResults)}
+			targets = append(targets, target{word, c.WordMap[sword], func(pub string) bool { return strings.HasPrefix(pub, sword) }})
 			if benchmark && !blocks {
 				rate, _ := c.CalculateSpeed()
 				fmt.Printf("%s  %d keys/s\n", word, rate)
@@ -165,6 +209,7 @@ func main() {
 			os.Exit(2)
 		}
 		c.RegexpMap[re] = &keygen.AtomicCounter{Value: int64(options.LimitResults)}
+		targets = append(targets, target{word, c.RegexpMap[re], re.MatchString})
 		if benchmark && !blocks {
 			rate, _ := c.CalculateSpeed()
 			fmt.Printf("%s  %d keys/s\n", word, rate)
@@ -177,6 +222,26 @@ func main() {
 	if benchmark {
 		return
 	}
+	if resume != "" {
+		if err := state.restore(targets); err != nil {
+			fatal(err)
+		}
+		if state.complete() {
+			fmt.Println("All requested results already saved.")
+			return
+		}
+	} else {
+		state = newProgress(options, targets)
+	}
+	state.Threads = options.Cores
+	state.Block = options.BlockSize
+	if store != nil {
+		state.Status = "running"
+		if err := store.save(&state); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Saving each hit to %s. Resume with --resume \"%s\"\n", jsonFile, jsonFile)
+	}
 	var speed time.Duration
 	if !noEstimate {
 		fmt.Printf("Calculating speed: ")
@@ -186,7 +251,10 @@ func main() {
 	}
 
 	if !noEstimate {
-		for word := range c.WordMap {
+		for word, remaining := range c.WordMap {
+			if remaining.Get() <= 0 {
+				continue
+			}
 			probability := keygen.CalculateProbability(word, options.CaseSensitive)
 			fmt.Printf("Probability for %q: 1 in %s (approx %s per match)\n", word, keygen.NumberFormat(probability), keygen.HumanizeDuration(speed*time.Duration(probability)))
 		}
@@ -195,41 +263,13 @@ func main() {
 		fmt.Printf("\nQuitting after %v, or sooner if all matching keys are found...\n", timeout)
 	}
 
-	fmt.Printf("\nPress Ctrl-c to cancel\n\n")
-
-	var results []keygen.Pair
-	if !summary && jsonFile == "" {
-		c.Find(func(match keygen.Pair) {
-			fmt.Printf("private: %s   public: %s\n", match.Private, match.Public)
-		})
-	} else {
-		results = c.CollectToSlice()
-		if jsonFile == "" {
-			for _, match := range results {
-				fmt.Printf("private: %s   public: %s\n", match.Private, match.Public)
-			}
-		}
-	}
-
-	if jsonFile != "" {
-		jsonFile = filepath.Clean(jsonFile)
-		if results == nil {
-			results = []keygen.Pair{}
-		}
-		data, err := json.MarshalIndent(struct {
-			Results []keygen.Pair `json:"results"`
-		}{Results: results}, "", "  ")
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error encoding JSON: %v\n", err)
-			os.Exit(1)
-		}
-		if err := writeNewKeyFile(jsonFile, data); err != nil {
-			fmt.Fprintf(os.Stderr, "Error writing JSON file: %v\n", err)
-			os.Exit(1)
-		}
-		fmt.Printf("\nResults written to %s\n", jsonFile)
+	fmt.Println("Press Ctrl+C to stop.")
+	if err := runSearch(c, targets, &state, store, summary); err != nil {
+		fatal(err)
 	}
 }
+
+func fatal(v any) { fmt.Fprintln(os.Stderr, "Error:", v); os.Exit(1) }
 
 // writeNewKeyFile never overwrites an existing file or follows a final symlink.
 func writeNewKeyFile(path string, data []byte) error {
@@ -238,6 +278,9 @@ func writeNewKeyFile(path string, data []byte) error {
 		return err
 	}
 	_, writeErr := f.Write(data)
+	if writeErr == nil {
+		writeErr = f.Sync()
+	}
 	closeErr := f.Close()
 	if writeErr != nil {
 		return writeErr

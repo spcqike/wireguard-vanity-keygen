@@ -12,6 +12,7 @@ normal variation on a shared VM. Small changes can be noise.
 | fast.1 | 184,003 | +285.3% | 180,970 | +276.3% |
 | fast.2 | 5,716,031 | +3006.5% | 3,462,765 | +1813.4% |
 | fast.3 | 6,931,213 | +21.3% | 6,908,247 | +99.5% |
+| fast.4 | 6,985,012 | +0.8% | 6,886,760 | -0.3% |
 
 ## How to read the data
 

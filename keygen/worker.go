@@ -41,6 +41,7 @@ type Cruncher struct {
 	Options
 	WordMap   map[string]*AtomicCounter
 	RegexpMap map[*regexp.Regexp]*AtomicCounter
+	Attempts  atomic.Uint64
 	Abort     atomic.Bool // set to true to abort processing
 	timeout   time.Duration
 	timedOut  atomic.Bool
@@ -140,6 +141,11 @@ func (c *Cruncher) CollectToSlice() []Pair {
 
 // Find will invoke a callback function for each match to support some interactivity or at least feedback
 func (c *Cruncher) Find(cb func(match Pair)) {
+	c.FindTracked(func(p Pair, _ *AtomicCounter) { cb(p) })
+}
+
+// FindTracked identifies the exact counter claimed, including overlapping patterns.
+func (c *Cruncher) FindTracked(cb func(Pair, *AtomicCounter)) {
 	var wg sync.WaitGroup
 
 	if c.timeout > 0 {
@@ -152,7 +158,12 @@ func (c *Cruncher) Find(cb func(match Pair)) {
 			defer wg.Done()
 			s := c.search()
 			for !c.Abort.Load() && s.active() {
-				s.run(s.size, cb)
+				var hit Pair
+				n := s.run(s.size, func(p Pair) { hit = p })
+				c.Attempts.Add(uint64(n))
+				if hit.Public != "" {
+					cb(hit, s.last)
+				}
 			}
 		}()
 	}
