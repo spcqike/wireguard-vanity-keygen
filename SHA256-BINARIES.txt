@@ -1,0 +1,5 @@
+26fc2403ba3ee18a586a04c635ed41254d71df0a51d2e11f925a240855160415  darwin-arm64/wg-vanity
+bf328bf69943243bd1bb59ac37a4a3cd9872d9f9fd122bca333b1c400d31cc4b  linux-amd64/wg-vanity
+a2e3bb72c284467a3a1c2199499e5af9eb54efb30b72c50864fd8b9dad6494da  linux-arm64/wg-vanity
+49e8d50e2af3549eb6bbade9ec737c93601f8203cda984c28e3987f779f2e4fb  windows-amd64/wg-vanity.exe
+5fc1fa13ac62c6dbf3b0b738f54f5ad46d526220e29e41c5459e852963f806a1  windows-arm64/wg-vanity.exe

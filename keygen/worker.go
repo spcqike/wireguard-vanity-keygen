@@ -175,11 +175,11 @@ func (c *Cruncher) CalculateSpeed() (int64, time.Duration) {
 // found in upper and lowercase combinations, so have a higher
 // chance of being found than [0-9], / or +, or case-sensitive matches.
 func CalculateProbability(s string, caseSensitive bool) int64 {
-	var nonAlphaProbability, alphaProbability int64
-	alphaProbability = 26 + 10 + 2
-	nonAlphaProbability = 26 + 26 + 10 + 2
-	if caseSensitive {
-		alphaProbability = nonAlphaProbability
+	const nonAlphaProbability int64 = 64
+	alphaProbability := nonAlphaProbability
+	if !caseSensitive {
+		// Either case of a letter matches, i.e. 2 of 64 Base64 characters.
+		alphaProbability /= 2
 	}
 	ascii := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	var p int64
@@ -199,8 +199,11 @@ func CalculateProbability(s string, caseSensitive bool) int64 {
 // CollectToSlice will run till all the matching keys were calculated. This can take some time
 func (c *Cruncher) CollectToSlice() []Pair {
 	var matches []Pair
+	var mu sync.Mutex
 	c.Find(func(match Pair) {
+		mu.Lock()
 		matches = append(matches, match)
+		mu.Unlock()
 	})
 	return matches
 }

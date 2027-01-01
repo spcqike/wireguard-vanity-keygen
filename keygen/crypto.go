@@ -5,8 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 
-	curve25519voi "github.com/oasisprotocol/curve25519-voi/curve"
-	scalar "github.com/oasisprotocol/curve25519-voi/curve/scalar"
+	"github.com/oasisprotocol/curve25519-voi/primitives/x25519"
 )
 
 // KeySize defines the size of the key
@@ -35,17 +34,8 @@ func newPrivateKey() (PrivateKey, error) {
 
 // Public computes the public key matching this curve25519 secret key using curve25519-voi.
 func (k *PrivateKey) Public() Key {
-	var pub curve25519voi.MontgomeryPoint
-	base := *curve25519voi.X25519_BASEPOINT
-	s, err := scalar.NewFromBytesModOrder(k[:])
-	if err != nil {
-		panic("invalid private key for scalar.NewFromBytesModOrder: " + err.Error())
-	}
-	if s == nil {
-		panic("invalid private key for scalar.NewFromBytesModOrder: nil scalar")
-	}
-	pub.Mul(&base, s)
-	return Key(pub)
+	priv := x25519.PrivateKey(*k)
+	return Key(*priv.Public())
 }
 
 // String returns a private key as a string

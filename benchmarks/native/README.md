@@ -1,0 +1,41 @@
+# Native CPU benchmarks by release
+
+The rows follow the first parent of each release commit. Rates are median
+candidates per second on one Linux x64 VM with four logical CPUs, BMI2
+and no ADX. Each percentage compares that row with the preceding row
+using `100 * (new median / previous median - 1)`. The numbers include
+normal variation on a shared VM. Small changes can be noise.
+
+| Source | Prefix `test` | Change | Regex `^(ike/\|ik3/)` | Change |
+|---|---:|---:|---:|---:|
+| 8bc503b | 47,759 | — | 48,088 | — |
+| fast.1 | 184,003 | +285.3% | 180,970 | +276.3% |
+
+## How to read the data
+
+[runs.csv](runs.csv) contains five 2 s runs per pattern and revision, with
+three threads and case-insensitive matching. The sequence column records
+the actual order. Runs for each revision are grouped together in the CSV.
+Alternate the order of the patterns between rounds. The starting revision
+and direction also vary. Every measurement runs in a fresh process.
+The benchmark driver prints only the number of candidates per second.
+
+The starting point is axllent commit `8bc503b`. Use Go 1.25.14 on Linux
+with the same driver and the module dependencies of each revision.
+For a single measurement from the module root, run
+
+```sh
+CGO_ENABLED=0 GOAMD64=v1 go build -mod=readonly -trimpath -buildvcs=false -o /tmp/wg-rate benchmarks/native/testdata/measure.go
+/tmp/wg-rate prefix
+/tmp/wg-rate regex
+```
+
+To test the original commit, copy the driver to a temporary directory
+first and pass its absolute path to the same build command from that
+checkout. Use the same CPU allocation for each process. The driver
+calls the revision's own CalculateSpeed method. At the starting point
+and in fast.1 this counts attempts over a nominal two seconds. From
+fast.2 the benchmark uses the search loop and elapsed time with a
+default block of 1,024 for both patterns. This difference is included
+in the delta for fast.2. None of the runs time JSON output or recovery.
+Percentages describe a full revision, not the isolated cost of each line.
