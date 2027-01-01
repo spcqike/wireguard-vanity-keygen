@@ -1,16 +1,16 @@
-# wg-vanity · 846a5c9-fast.9
+# wg-vanity · 846a5c9-fast.10
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die CPU-Suche in fast.9 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Für die Berechnung innerhalb eines Blocks verwendet fast.9 das Paket `math/fp25519` aus Cloudflare CIRCL v1.6.5. Beim Start fasst der Generator die Umwandlung der öffentlichen Tabelleneinträge in Gruppen von bis zu 64 zusammen. Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
+Die CPU-Suche in fast.10 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Für die Berechnung innerhalb eines Blocks verwendet fast.10 das Paket `math/fp25519` aus Cloudflare CIRCL v1.6.5. Beim Start fasst der Generator die Umwandlung der öffentlichen Tabelleneinträge in Gruppen von bis zu 64 zusammen. Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
 
 Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
 Diese Ausgabe hat keinen Updater. `-v` gibt die lokale Version aus. Mit `-j` landen die Schlüsselpaare nur in einer neuen Datei und werden nicht zusätzlich im Terminal ausgegeben. Unter Linux und macOS fordert das Programm beim Anlegen 0600 an. Unter Windows gelten die Berechtigungen des Zielordners. Verwende für private Schlüssel einen geschützten Ordner.
 
-## Native Berechnung in fast.9
+## Native Berechnung in fast.10
 
-Die x64-Builds für Windows und Linux fassen die bisherigen Aufrufe von CIRCL in zwei Schleifen pro Block zusammen. Das Programm wählt automatisch den passenden Code für die CPU. BMI2 und ADX werden nur zusammen und bei vorhandener Hardwareunterstützung verwendet. Die ARM64-Programme nutzen weiterhin die portable Berechnung. Die GPU-Testversion und die Browsersuche sind unverändert.
+Die x64-Programme für Windows und Linux halten Zwischenwerte in den CPU-Registern. Pro Block durchlaufen sie zwei Schleifen. Das Programm wählt beim Start einen von drei Rechenwegen. Es verwendet die Basisbefehle, BMI2 allein oder BMI2 zusammen mit ADX. In fast.9 nutzten Prozessoren mit BMI2 ohne ADX noch die Basisbefehle. Die ARM64-Programme nutzen weiterhin die portable Berechnung. Die GPU-Testversion und die Browsersuche sind unverändert.
 
 Unter PowerShell kannst du mit identischen Parametern in beiden entpackten Versionen vergleichen. Der Benchmark verwirft alle Treffer. Die zweite Zeile misst alle 24 Präfixe gemeinsam.
 
@@ -19,7 +19,7 @@ Unter PowerShell kannst du mit identischen Parametern in beiden entpackten Versi
 .\wg-vanity.exe --benchmark -t 15 --block 4096 --expand '^(Ik[e3]|St[a4]n|Jul[i1][a4])[HPM]/'
 ```
 
-Der Header `keygen/fp_amd64.h` stammt unverändert aus `math/fp25519` von Cloudflare CIRCL v1.6.5. Der Code für die kanonische Ausgabe in `keygen/pairs_amd64.s` ist aus `modpAmd64` desselben Moduls abgeleitet. Die Lizenz steht in THIRD-PARTY.txt. Wenn du CIRCL aktualisierst, gleiche beide Dateien mit dem neuen Modul ab. Die Tests vergleichen die Schleifen mit der portablen Implementierung und die öffentlichen Schlüssel mit Go X25519. Für die portable Variante gibt es auch den Build-Tag `purego`.
+Der Header `keygen/fp_amd64.h` stammt unverändert aus `math/fp25519` von Cloudflare CIRCL v1.6.5. Die angepassten Routinen in `keygen/registers_amd64.h` und die Subtraktion und kanonische Ausgabe in `keygen/pairs_amd64.s` basieren auf demselben Modul. Die Lizenz steht in THIRD-PARTY.txt. Wenn du CIRCL aktualisierst, gleiche alle drei Dateien mit dem neuen Modul ab. Die Tests vergleichen die Schleifen mit der portablen Implementierung und die öffentlichen Schlüssel mit Go X25519. Für die portable Variante gibt es auch den Build-Tag `purego`.
 
 ## Macs mit Apple Silicon
 
@@ -51,7 +51,7 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.9" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.10" -o wg-vanity.exe .
 ```
 
 

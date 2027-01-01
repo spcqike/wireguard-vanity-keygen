@@ -6,13 +6,10 @@
 // Copyright (c) 2019 Cloudflare. See THIRD-PARTY.txt.
 #include "textflag.h"
 #include "fp_amd64.h"
+#include "registers_amd64.h"
 
-// modpAmd64 from CIRCL with separate source and output (DI).
-#define canonical(src) \
-    MOVQ   0+src,  R8; \
-    MOVQ  8+src,  R9; \
-    MOVQ 16+src, R10; \
-    MOVQ 24+src, R11; \
+// CIRCL modpAmd64 with input in R8-R11 and output at DI.
+#define canonical \
     MOVL $19, AX; \
     MOVL $38, CX; \
     BTRQ $63, R11; \
@@ -33,10 +30,26 @@
     SBBQ $0, R11; \
     MOVQ R11, 24(DI);
 
+// CIRCL subtraction with input and result in R8-R11.
+#define subRegister(y) \
+    MOVL $38, AX; \
+    SUBQ 0+y, R8; \
+    SBBQ 8+y, R9; \
+    SBBQ 16+y, R10; \
+    SBBQ 24+y, R11; \
+    MOVL $0, DX; \
+    CMOVQCS AX, DX; \
+    SUBQ DX, R8; \
+    SBBQ $0, R9; \
+    SBBQ $0, R10; \
+    SBBQ $0, R11; \
+    MOVL $0, DX; \
+    CMOVQCS AX, DX; \
+    SUBQ DX, R8;
+
 #define mulBase(out,x,y) integerMulLeg(0(SP),x,y) reduceFromDoubleLeg(out,0(SP))
-#define sqrBase(out,x) integerSqrLeg(0(SP),x) reduceFromDoubleLeg(out,0(SP))
-#define mulADX(out,x,y) integerMulAdx(0(SP),x,y) reduceFromDoubleAdx(out,0(SP))
-#define sqrADX(out,x) integerSqrAdx(0(SP),x) reduceFromDoubleAdx(out,0(SP))
+// CIRCL reduceFromDoubleLeg also leaves its output in R8-R11.
+#define sqrBase(x) integerSqrLeg(0(SP),x) reduceFromDoubleLeg(0(SP),0(SP))
 
 // The first 64 bytes of each frame are CIRCL's double-width temporary.
 // BX indexes the 32-byte scratch elements. Each point has two elements.
@@ -46,9 +59,8 @@
 #define divisor 96(SP)
 #define sumAP 128(SP)
 #define slope 160(SP)
-#define u 192(SP)
-#define sum 224(SP)
-#define negV 256(SP)
+#define sum 192(SP)
+#define negV 224(SP)
 
 // Mirrors finishPairsGo. Store both canonical public keys directly at
 // centre +/- (BX+32). The largest supported block takes 2047 iterations.
@@ -62,24 +74,24 @@
     add(sumAP,sum,0(SI)); \
     add(slope,negV,32(SI)); \
     mul(slope,slope,divisor); \
-    sqr(u,slope); \
-    subtraction(u,u,sumAP); \
+    sqr(slope); \
+    subRegister(sumAP); \
     MOVQ centre+48(FP), DI; \
     LEAQ 32(DI)(BX*1), DI; \
-    canonical(u); \
+    canonical; \
     subtraction(slope,negV,32(SI)); \
     mul(slope,slope,divisor); \
-    sqr(u,slope); \
-    subtraction(u,u,sumAP); \
+    sqr(slope); \
+    subRegister(sumAP); \
     MOVQ centre+48(FP), DI; \
     SUBQ BX, DI; \
     SUBQ $32, DI; \
-    canonical(u); \
+    canonical; \
     SUBQ $32, BX; \
     JGE label; \
     RET;
 
-TEXT ·pairsAMD64(SB), NOSPLIT, $288-65
+TEXT ·pairsAMD64(SB), NOSPLIT, $256-65
     MOVQ count+56(FP), BX
     DECQ BX
     SHLQ $5, BX
@@ -91,18 +103,22 @@ TEXT ·pairsAMD64(SB), NOSPLIT, $288-65
     MOVQ sumA+32(FP), DI
     MOVOU (DI), X0
     MOVOU 16(DI), X1
-    MOVOU X0, 224(SP)
-    MOVOU X1, 240(SP)
+    MOVOU X0, 192(SP)
+    MOVOU X1, 208(SP)
     MOVQ minusV+40(FP), DI
     MOVOU (DI), X0
     MOVOU 16(DI), X1
-    MOVOU X0, 256(SP)
-    MOVOU X1, 272(SP)
-    CMPB adx+64(FP), $0
-    JE base
-    loop(nextADX, additionAdx, mulADX, sqrADX)
-base:
+    MOVOU X0, 224(SP)
+    MOVOU X1, 240(SP)
+    CMPB mode+64(FP), $2
+    JE withADX
+    CMPB mode+64(FP), $1
+    JE withBMI
     loop(nextBase, additionLeg, mulBase, sqrBase)
+withBMI:
+    loop(nextBMI, additionLeg, mulBMI, sqrBMI)
+withADX:
+    loop(nextADX, additionAdx, mulADX, sqrADX)
 
 // Mirrors startProductsGo. Local storage contains the running product
 // at 64(SP), centre u at 96(SP), and the end byte offset at 128(SP).
@@ -137,11 +153,15 @@ TEXT ·productsAMD64(SB), NOSPLIT, $136-49
     MOVOU X0, 96(SP)
     MOVOU X1, 112(SP)
     MOVQ points+0(FP), SI
-    CMPB adx+48(FP), $0
-    JE forwardBase
-    forward(loopADX, mulADX)
-forwardBase:
+    CMPB mode+48(FP), $2
+    JE forwardADX
+    CMPB mode+48(FP), $1
+    JE forwardBMI
     forward(loopBase, mulBase)
+forwardBMI:
+    forward(loopBMI, mulBMI)
+forwardADX:
+    forward(loopADX, mulADX)
 done:
     MOVQ invPtr+24(FP), DI
     MOVOU 64(SP), X0

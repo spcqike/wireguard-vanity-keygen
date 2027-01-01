@@ -7,26 +7,41 @@ import (
 	"golang.org/x/sys/cpu"
 )
 
-// Match the feature check in CIRCL. The general x64 path uses neither
-// ADX nor BMI2, including on CPUs that have only one of the two.
-var useADX = cpu.X86.HasBMI2 && cpu.X86.HasADX
+// Values are shared with the two dispatch sites in pairs_amd64.s.
+const (
+	modeBase uint8 = iota
+	modeBMI2
+	modeADX
+)
+
+func cpuMode(bmi2, adx bool) uint8 {
+	if !bmi2 {
+		return modeBase
+	}
+	if adx {
+		return modeADX
+	}
+	return modeBMI2
+}
+
+var nativeMode = cpuMode(cpu.X86.HasBMI2, cpu.X86.HasADX)
 
 // pairsAMD64 reads count entries in reverse, storing keys at offsets
 // [-count,-1] and [1,count] from centre. The inputs are read-only.
 //
 //go:noescape
-func pairsAMD64(points *montgomeryPoint, diffs, products, invPtr, sumA, minusV *fp.Elt, centre *Key, count int, adx bool)
+func pairsAMD64(points *montgomeryPoint, diffs, products, invPtr, sumA, minusV *fp.Elt, centre *Key, count int, mode uint8)
 
 func (w *keyWalker) finishPairs(inv, sumA, minusV *fp.Elt) {
 	mid := len(w.public) / 2
-	pairsAMD64(&w.offsets[0], &w.diffs[0], &w.products[0], inv, sumA, minusV, &w.public[mid], mid-1, useADX)
+	pairsAMD64(&w.offsets[0], &w.diffs[0], &w.products[0], inv, sumA, minusV, &w.public[mid], mid-1, nativeMode)
 }
 
 // productsAMD64 fills count entries of each scratch buffer and updates
 // invPtr. newKeyWalker creates one entry per public offset.
 //
 //go:noescape
-func productsAMD64(points *montgomeryPoint, diffs, products, invPtr, cu *fp.Elt, count int, adx bool)
+func productsAMD64(points *montgomeryPoint, diffs, products, invPtr, cu *fp.Elt, count int, mode uint8)
 
 func (w *keyWalker) startProducts(inv, cu *fp.Elt) {
 	// Validate the full block layout before either assembly pass.
@@ -35,5 +50,5 @@ func (w *keyWalker) startProducts(inv, cu *fp.Elt) {
 		panic("invalid key block layout")
 	}
 	fp.SetOne(inv)
-	productsAMD64(&w.offsets[0], &w.diffs[0], &w.products[0], inv, cu, len(w.offsets), useADX)
+	productsAMD64(&w.offsets[0], &w.diffs[0], &w.products[0], inv, cu, len(w.offsets), nativeMode)
 }
