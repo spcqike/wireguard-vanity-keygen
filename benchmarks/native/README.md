@@ -14,6 +14,7 @@ normal variation on a shared VM. Small changes can be noise.
 | fast.3 | 6,931,213 | +21.3% | 6,908,247 | +99.5% |
 | fast.4 | 6,985,012 | +0.8% | 6,886,760 | -0.3% |
 | fast.5 | 7,114,199 | +1.8% | 6,759,926 | -1.8% |
+| fast.6 | 25,704,025 | +261.3% | 25,447,157 | +276.4% |
 
 ## How to read the data
 
@@ -50,3 +51,7 @@ Percentages describe a full revision, not the isolated cost of each line.
 Build `testdata/measure24.go` from this directory as above and run it
 without arguments. The driver supplies the same list to both versions.
 This measures lookups independently of CLI parsing and expansion.
+
+The fast.6 merge brings in upstream develop at `32c94e0`, which has
+the same files as v1.1.0. Its reference in this table is fast.5.
+This row includes the upstream generator improvement.

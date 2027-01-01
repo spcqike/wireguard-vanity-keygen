@@ -1,45 +1,32 @@
 package keygen
 
-import "strings"
-
-const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-
-// A conservative first-character filter for ASCII prefixes and anchored
-// alternatives. All possible matches still use the original matcher.
+// Union the per-position masks, keeping only positions present in every
+// target. This conservative test may admit extra keys. Always check the
+// complete prefix or regex before claiming a hit.
 func (s *search) compilePrefix() {
-	var mask uint64
-	mark := func(w string) bool {
-		if w == "" || strings.Trim(w, alphabet) != "" {
-			return false
-		}
-		for i := range alphabet {
-			if w[0] == alphabet[i] || (!s.c.CaseSensitive && strings.EqualFold(w[:1], alphabet[i:i+1])) {
-				mask |= 1 << i
-			}
-		}
-		return true
-	}
-	for w := range s.c.WordMap {
-		if !mark(w) {
+	first := true
+	merge := func(f prefixFilter) {
+		if first {
+			s.filter = append(prefixFilter(nil), f...)
+			first = false
 			return
 		}
-	}
-	for r := range s.c.RegexpMap {
-		expr := r.String()
-		if !s.c.CaseSensitive {
-			if !strings.HasPrefix(expr, "(?i)") {
-				return
-			}
-			expr = expr[4:]
-		}
-		if !strings.HasPrefix(expr, "^(") || !strings.HasSuffix(expr, ")") {
-			return
-		}
-		for _, w := range strings.Split(expr[2:len(expr)-1], "|") {
-			if !mark(w) {
-				return
-			}
+		s.filter = s.filter[:min(len(s.filter), len(f))]
+		for i := range s.filter {
+			s.filter[i] |= f[i]
 		}
 	}
-	s.mask = mask
+	for w, a := range s.words {
+		if a.Get() > 0 {
+			merge(newWordMatcher(w, a, s.c.CaseSensitive).prefixFilter)
+		}
+	}
+	for r, a := range s.c.RegexpMap {
+		if a.Get() <= 0 {
+			continue
+		}
+		m := newRegexMatcher(r, a, s.c.CaseSensitive)
+		s.regexes = append(s.regexes, m)
+		merge(m.prefixFilter)
+	}
 }

@@ -2,6 +2,7 @@ package keygen
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 	"sync"
@@ -101,27 +102,43 @@ func (c *Cruncher) measure(size int, duration time.Duration) (int64, time.Durati
 	return int64(float64(n) / elapsed.Seconds()), elapsed / time.Duration(n)
 }
 
+// Adapted from axllent/wireguard-vanity-keygen v1.1.0 (846a5c9), MIT. See LICENSE.
+// EstimateDuration returns the average time to find a match with a probability of
+// 1 in n. Durations which are too long to represent return the maximum duration.
+func EstimateDuration(n, perSecond int64) time.Duration {
+	ns := float64(n) / float64(perSecond) * float64(time.Second)
+	if ns >= math.MaxInt64 {
+		return math.MaxInt64
+	}
+	return time.Duration(ns)
+}
+
 // CalculateProbability calculates the probability that a string
 // can be found. Case-insensitive letter matches [a-z] can be
 // found in upper and lowercase combinations, so have a higher
 // chance of being found than [0-9], / or +, or case-sensitive matches.
+// The result is limited to the maximum int64.
 func CalculateProbability(s string, caseSensitive bool) int64 {
-	const nonAlphaProbability int64 = 64
-	alphaProbability := nonAlphaProbability
-	if !caseSensitive {
-		// Either case of a letter matches, i.e. 2 of 64 Base64 characters.
-		alphaProbability /= 2
+	var nonAlphaProbability, alphaProbability int64
+	nonAlphaProbability = 26 + 26 + 10 + 2
+	// both the upper and lowercase letter match, so 2 in 64
+	alphaProbability = nonAlphaProbability / 2
+	if caseSensitive {
+		alphaProbability = nonAlphaProbability
 	}
 	ascii := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	var p int64
 	p = 1
 
 	for _, char := range s {
+		n := alphaProbability
 		if !strings.Contains(ascii, string(char)) {
-			p = p * nonAlphaProbability
-		} else {
-			p = p * alphaProbability
+			n = nonAlphaProbability
 		}
+		if p > math.MaxInt64/n {
+			return math.MaxInt64
+		}
+		p *= n
 	}
 
 	return p
@@ -130,11 +147,8 @@ func CalculateProbability(s string, caseSensitive bool) int64 {
 // CollectToSlice will run till all the matching keys were calculated. This can take some time
 func (c *Cruncher) CollectToSlice() []Pair {
 	var matches []Pair
-	var mu sync.Mutex
 	c.Find(func(match Pair) {
-		mu.Lock()
 		matches = append(matches, match)
-		mu.Unlock()
 	})
 	return matches
 }
@@ -144,11 +158,12 @@ func (c *Cruncher) Find(cb func(match Pair)) {
 	c.FindTracked(func(p Pair, _ *AtomicCounter) { cb(p) })
 }
 
-// FindTracked identifies the exact counter claimed, including overlapping patterns.
+// FindTracked identifies the exact counter claimed and serializes callbacks.
 func (c *Cruncher) FindTracked(cb func(Pair, *AtomicCounter)) {
 	var wg sync.WaitGroup
+	var callbacks sync.Mutex
 
-	if c.timeout > 0 {
+	if c.timeout != 0 {
 		timer := time.AfterFunc(c.timeout, func() { c.timedOut.Store(true); c.Abort.Store(true) })
 		defer timer.Stop()
 	}
@@ -162,7 +177,9 @@ func (c *Cruncher) FindTracked(cb func(Pair, *AtomicCounter)) {
 				n := s.run(s.size, func(p Pair) { hit = p })
 				c.Attempts.Add(uint64(n))
 				if hit.Public != "" {
+					callbacks.Lock()
 					cb(hit, s.last)
+					callbacks.Unlock()
 				}
 			}
 		}()

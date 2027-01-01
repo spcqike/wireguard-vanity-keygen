@@ -1,11 +1,11 @@
+// Adapted from axllent/wireguard-vanity-keygen v1.1.0 (846a5c9), MIT. See LICENSE.
 // Package keygen is a library to generate keys
 package keygen
 
 import (
+	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
-
-	"github.com/oasisprotocol/curve25519-voi/primitives/x25519"
 )
 
 // KeySize defines the size of the key
@@ -32,10 +32,14 @@ func newPrivateKey() (PrivateKey, error) {
 	return PrivateKey(priv), nil
 }
 
-// Public computes the public key matching this curve25519 secret key using curve25519-voi.
+// Public computes the public key matching this curve25519 secret key.
+// Searches use the much faster keyWalker, and this to verify the result.
 func (k *PrivateKey) Public() Key {
-	priv := x25519.PrivateKey(*k)
-	return Key(*priv.Public())
+	priv, err := ecdh.X25519().NewPrivateKey(k[:])
+	if err != nil {
+		panic("invalid private key: " + err.Error())
+	}
+	return Key(priv.PublicKey().Bytes())
 }
 
 // String returns a private key as a string

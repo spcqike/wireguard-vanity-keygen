@@ -1,8 +1,8 @@
-# wg-vanity · 8bc503b-fast.5
+# wg-vanity · 846a5c9-fast.6
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die CPU-Suche in fast.4 arbeitet inkrementell nach dem [Vorschlag von axllent](https://github.com/axllent/wireguard-vanity-keygen/issues/1#issuecomment-8248455521). Jeder Worker beginnt jeden Block mit einem neuen Zufallswert aus crypto/rand. Die bis zu 4.096 Kandidaten innerhalb eines Blocks sind verwandt. Deshalb verlässt höchstens ein Treffer den Block, auch bei überlappenden Suchmustern. Alle übrigen Kandidaten werden verworfen. Go crypto/ecdh prüft jedes ausgegebene Paar. Diese Implementierung wurde nicht unabhängig auditiert.
+Die CPU-Suche in fast.6 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
 
 Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
@@ -38,7 +38,7 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.5" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.6" -o wg-vanity.exe .
 ```
 
 
@@ -78,7 +78,7 @@ Drücke einmal Strg+C und warte auf die Abschlussmeldung. Auch ein Zeitlimit wie
 
 ## CPU-Blöcke ab fast.3
 
-Der Vorfilter prüft zunächst das erste mögliche Base64-Zeichen. Die reguläre Suche prüft alle verbleibenden Kandidaten. Komplexe reguläre Ausdrücke verwenden den vollständigen Vergleich.
+Der Vorfilter prüft bis zu zehn Base64-Zeichen vor der Kodierung. Die reguläre Suche prüft alle verbleibenden Kandidaten. Komplexe reguläre Ausdrücke verwenden den vollständigen Vergleich.
 
 Mit `--benchmark-blocks -t 4` vergleichst du 64, 128, 256, 512, 1.024, 2.048 und 4.096 Kandidaten pro Block. Ohne Argument gilt das Präfix `test`. Eigene Suchmuster werden gemeinsam wie bei der Suche geprüft. Der Test verwirft alle Treffer. Die Reihenfolge wechselt in jeder der drei Runden. Nach je 250 ms Aufwärmen folgt eine Sekunde Messzeit einschließlich des letzten Blocks. Verglichen wird der Median mit 1.024 als Referenz. Laufzeit etwa 27 Sekunden. Für vergleichbare Ergebnisse lasse die Threadzahl und die Stromversorgung unverändert.
 

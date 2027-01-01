@@ -205,7 +205,7 @@ func main() {
 	}
 	if !noEstimate {
 		fmt.Printf("Calculating speed: ")
-		perSecond, speed := c.CalculateSpeed()
+		perSecond, _ := c.CalculateSpeed()
 		fmt.Printf("%s calculations per second using %d CPU %s\n", keygen.NumberFormat(perSecond), options.Cores, keygen.Plural("core", int64(options.Cores)))
 		for _, t := range targets {
 			word := t.name
@@ -213,11 +213,12 @@ func main() {
 				continue
 			}
 			probability := keygen.CalculateProbability(word, options.CaseSensitive)
-			if probability <= 0 || speed > time.Duration(1<<63-1)/time.Duration(probability) {
+			estimate := keygen.EstimateDuration(probability, perSecond)
+			if probability == 1<<63-1 || estimate == time.Duration(1<<63-1) {
 				fmt.Printf("Estimate for %q exceeds supported range\n", word)
 				continue
 			}
-			fmt.Printf("Probability for %q: 1 in %s (approx %s per match)\n", word, keygen.NumberFormat(probability), keygen.HumanizeDuration(speed*time.Duration(probability)))
+			fmt.Printf("Probability for %q: 1 in %s (approx %s per match)\n", word, keygen.NumberFormat(probability), keygen.HumanizeDuration(estimate))
 		}
 	}
 	if timeout > time.Duration(0) {
