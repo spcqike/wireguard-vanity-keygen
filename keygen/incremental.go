@@ -156,7 +156,12 @@ type keyWalker struct {
 // newKeyWalker returns a keyWalker with a random starting point
 func newKeyWalker(size int) *keyWalker {
 	offsets := walkerOffsets(size)
-	w := &keyWalker{offsets: offsets, public: make([]Key, size), diffs: make([]fp.Elt, len(offsets)), products: make([]fp.Elt, len(offsets))}
+	w := &keyWalker{
+		offsets:  offsets,
+		public:   make([]Key, size),
+		diffs:    make([]fp.Elt, len(offsets)),
+		products: make([]fp.Elt, len(offsets)),
+	}
 	w.reset()
 	return w
 }
@@ -206,12 +211,7 @@ func (w *keyWalker) fill() {
 
 	c := w.centre
 	inv := new(fp.Elt)
-	fp.SetOne(inv)
-	for i := range w.offsets {
-		fp.Sub(&w.diffs[i], &w.offsets[i].u, &c.u)
-		w.products[i] = *inv
-		fp.Mul(inv, inv, &w.diffs[i])
-	}
+	w.startProducts(inv, &c.u)
 	fp.Inv(inv, inv)
 
 	var divisor, slope, u, sumA, sumAP, minusV fp.Elt
@@ -240,27 +240,55 @@ func (w *keyWalker) fill() {
 	// before using its bytes for either prefix filtering or output.
 	fp.Modp(&c.u)
 	w.public[walkerPairs] = Key(c.u)
-	for i := walkerPairs - 1; i >= 0; i-- {
-		p := &w.offsets[i]
-		invert(i)
-		fp.Add(&sumAP, &sumA, &p.u)
+	// Only the first key lacks a positive counterpart.
+	i := walkerPairs - 1
+	p = &w.offsets[i]
+	invert(i)
+	fp.Add(&sumAP, &sumA, &p.u)
+	fp.Sub(&slope, &minusV, &p.v)
+	fp.Mul(&slope, &slope, &divisor)
+	fp.Sqr(&u, &slope)
+	fp.Sub(&u, &u, &sumAP)
+	fp.Modp(&u)
+	w.public[0] = Key(u)
 
-		// Even-sized blocks use one more negative offset than positive.
-		if i < walkerPairs-1 { // C+P
-			fp.Add(&slope, &minusV, &p.v)
-			fp.Mul(&slope, &slope, &divisor)
-			fp.Sqr(&u, &slope)
-			fp.Sub(&u, &u, &sumAP)
-			fp.Modp(&u)
-			w.public[walkerPairs+1+i] = Key(u)
-		}
-		// C-P
-		fp.Sub(&slope, &minusV, &p.v)
+	w.finishPairs(inv, &sumA, &minusV)
+}
+
+// Portable equivalent of the forward pass in pairs_amd64.s.
+func (w *keyWalker) startProductsGo(inv, cu *fp.Elt) {
+	fp.SetOne(inv)
+	for i := range w.offsets {
+		fp.Sub(&w.diffs[i], &w.offsets[i].u, cu)
+		w.products[i] = *inv
+		fp.Mul(inv, inv, &w.diffs[i])
+	}
+}
+
+// Reference path for all architectures. The centre, the advance to the next
+// block and the single unpaired key are already handled by fill.
+func (w *keyWalker) finishPairsGo(inv, sumA, minusV *fp.Elt) {
+	mid := len(w.public) / 2
+	var divisor, sumAP, slope, u fp.Elt
+	for i := mid - 2; i >= 0; i-- {
+		p := &w.offsets[i]
+		fp.Mul(&divisor, inv, &w.products[i])
+		fp.Mul(inv, inv, &w.diffs[i])
+		fp.Add(&sumAP, sumA, &p.u)
+
+		fp.Add(&slope, minusV, &p.v)
 		fp.Mul(&slope, &slope, &divisor)
 		fp.Sqr(&u, &slope)
 		fp.Sub(&u, &u, &sumAP)
 		fp.Modp(&u)
-		w.public[walkerPairs-1-i] = Key(u)
+		w.public[mid+1+i] = Key(u)
+
+		fp.Sub(&slope, minusV, &p.v)
+		fp.Mul(&slope, &slope, &divisor)
+		fp.Sqr(&u, &slope)
+		fp.Sub(&u, &u, &sumAP)
+		fp.Modp(&u)
+		w.public[mid-1-i] = Key(u)
 	}
 }
 

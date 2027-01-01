@@ -17,6 +17,7 @@ normal variation on a shared VM. Small changes can be noise.
 | fast.6 | 25,704,025 | +261.3% | 25,447,157 | +276.4% |
 | fast.7 | 29,069,280 | +13.1% | 29,074,403 | +14.3% |
 | fast.8 | 29,219,264 | +0.5% | 29,199,661 | +0.4% |
+| fast.9 | 33,060,546 | +13.1% | 33,288,584 | +14.0% |
 
 ## How to read the data
 
@@ -69,3 +70,4 @@ from the CSV. Each run lasts two seconds.
 
 - [release-7.csv](release-7.csv) compares fast.6 with fast.7 on Linux.
 - [release-8.csv](release-8.csv) compares fast.7 with fast.8 on Linux.
+- [release-9.csv](release-9.csv) compares fast.8 with fast.9 on Linux and Windows x64 under Wine on the same VM.
