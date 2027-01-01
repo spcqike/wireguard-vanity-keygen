@@ -190,3 +190,35 @@ func TestLongEstimate(t *testing.T) {
 		t.Fatal(n)
 	}
 }
+
+// A full final block may end exactly at the last clamped scalar. Its
+// successor must restart, including when the step crossed a byte boundary.
+func TestLastValidBlock(t *testing.T) {
+	for _, size := range []int{32, 64, 128, 256, 512, 1024, 2048, 4096} {
+		w := newKeyWalker(size)
+		var start PrivateKey
+		for i := range start {
+			start[i] = 0xff
+		}
+		start[31] = 0x7f
+		// 2^255 - 8*size. All supported block lengths fit in two low bytes.
+		low := 65536 - size*walkerStep
+		start[0], start[1] = byte(low), byte(low>>8)
+		w.seek(start)
+		w.fill()
+		if w.batchStart != start || w.next != (PrivateKey{31: 0x80}) {
+			t.Fatalf("missed last block of size %d", size)
+		}
+		for cycle := range 2 {
+			if cycle == 1 {
+				w.fill()
+			}
+			for _, i := range []int{0, 1, size/2 - 1, size / 2, size/2 + 1, size - 1} {
+				k := w.private(i)
+				if k[31]&192 != 64 || k[0]&7 != 0 || k.Public() != w.public[i] {
+					t.Fatalf("size %d cycle %d position %d", size, cycle, i)
+				}
+			}
+		}
+	}
+}

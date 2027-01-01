@@ -15,6 +15,7 @@ normal variation on a shared VM. Small changes can be noise.
 | fast.4 | 6,985,012 | +0.8% | 6,886,760 | -0.3% |
 | fast.5 | 7,114,199 | +1.8% | 6,759,926 | -1.8% |
 | fast.6 | 25,704,025 | +261.3% | 25,447,157 | +276.4% |
+| fast.7 | 29,069,280 | +13.1% | 29,074,403 | +14.3% |
 
 ## How to read the data
 
@@ -55,3 +56,14 @@ This measures lookups independently of CLI parsing and expansion.
 The fast.6 merge brings in upstream develop at `32c94e0`, which has
 the same files as v1.1.0. Its reference in this table is fast.5.
 This row includes the upstream generator improvement.
+
+The release CSVs contain selected earlier native measurements. These
+are separate comparisons between adjacent versions using the shipped
+programs with three threads and the same block size within each pair.
+In those files `expand24` is the joint search for the prefixes of
+`^(Ik[e3]|St[a4]n|Jul[i1][a4])[HPM]/` using `--expand`.
+For a single run, use `./wg-vanity --benchmark -t 3 --block 4096 --expand '^(Ik[e3]|St[a4]n|Jul[i1][a4])[HPM]/'`.
+For the other patterns omit `--expand` and use the pattern and block
+from the CSV. Each run lasts two seconds.
+
+- [release-7.csv](release-7.csv) compares fast.6 with fast.7 on Linux.

@@ -9,6 +9,7 @@ import (
 
 	"filippo.io/edwards25519"
 	"filippo.io/edwards25519/field"
+	fp "github.com/cloudflare/circl/math/fp25519"
 )
 
 const (
@@ -26,7 +27,7 @@ const (
 )
 
 // montgomeryA is the curve constant in v^2 = u^3 + A*u^2 + u
-var montgomeryA = smallElement(486662)
+var montgomeryA = fp.Elt(smallElement(486662).Bytes())
 
 // sqrtMinusAPlus2 is used to convert Edwards points to Montgomery points
 var sqrtMinusAPlus2 = func() *field.Element {
@@ -51,7 +52,7 @@ func smallElement(n uint64) *field.Element {
 // montgomeryPoint is a point in affine Montgomery coordinates.
 // The encoded u-coordinate is the X25519 public key.
 type montgomeryPoint struct {
-	u, v field.Element
+	u, v fp.Elt
 }
 
 // set converts p, which can not be the identity:
@@ -66,9 +67,13 @@ func (m *montgomeryPoint) set(p *edwards25519.Point) {
 	inv.Multiply(&inv, x)
 	inv.Invert(&inv) // 1 / (X * (Z-Y))
 	inv.Multiply(&inv, &sum)
-	m.u.Multiply(&inv, x)
-	m.v.Multiply(&inv, z)
-	m.v.Multiply(&m.v, sqrtMinusAPlus2)
+	var u, v field.Element
+	u.Multiply(&inv, x)
+	v.Multiply(&inv, z)
+	v.Multiply(&v, sqrtMinusAPlus2)
+	// Both libraries use canonical little-endian bytes at the boundary.
+	// Keep the table and subsequent blocks in CIRCL's compact representation.
+	m.u, m.v = fp.Elt(u.Bytes()), fp.Elt(v.Bytes())
 }
 
 // Each supported block size has its own immutable table, shared by workers.
@@ -117,13 +122,13 @@ type keyWalker struct {
 
 	public []Key
 
-	diffs, products []field.Element
+	diffs, products []fp.Elt
 }
 
 // newKeyWalker returns a keyWalker with a random starting point
 func newKeyWalker(size int) *keyWalker {
 	offsets := walkerOffsets(size)
-	w := &keyWalker{offsets: offsets, public: make([]Key, size), diffs: make([]field.Element, len(offsets)), products: make([]field.Element, len(offsets))}
+	w := &keyWalker{offsets: offsets, public: make([]Key, size), diffs: make([]fp.Elt, len(offsets)), products: make([]fp.Elt, len(offsets))}
 	w.reset()
 	return w
 }
@@ -172,57 +177,62 @@ func (w *keyWalker) fill() {
 	w.next = w.batchStart.add(uint64(walkerBatchSize) * walkerStep)
 
 	c := w.centre
-	inv := new(field.Element).One()
+	inv := new(fp.Elt)
+	fp.SetOne(inv)
 	for i := range w.offsets {
-		w.diffs[i].Subtract(&w.offsets[i].u, &c.u)
-		w.products[i].Set(inv)
-		inv.Multiply(inv, &w.diffs[i])
+		fp.Sub(&w.diffs[i], &w.offsets[i].u, &c.u)
+		w.products[i] = *inv
+		fp.Mul(inv, inv, &w.diffs[i])
 	}
-	inv.Invert(inv)
+	fp.Inv(inv, inv)
 
-	var divisor, slope, u, sumA, sumAP, minusV field.Element
-	sumA.Add(&c.u, montgomeryA)
-	minusV.Negate(&c.v)
+	var divisor, slope, u, sumA, sumAP, minusV fp.Elt
+	fp.Add(&sumA, &c.u, &montgomeryA)
+	fp.Neg(&minusV, &c.v)
 
 	// invert sets divisor to 1 / diffs[i], and must be called from the last to the first
 	invert := func(i int) {
-		divisor.Multiply(inv, &w.products[i])
-		inv.Multiply(inv, &w.diffs[i])
+		fp.Mul(&divisor, inv, &w.products[i])
+		fp.Mul(inv, inv, &w.diffs[i])
 	}
 
 	// the centre of the next batch also needs the v-coordinate
 	p := &w.offsets[walkerPairs]
 	invert(walkerPairs)
-	slope.Add(&p.v, &minusV)
-	slope.Multiply(&slope, &divisor)
-	w.centre.u.Square(&slope)
-	w.centre.u.Subtract(&w.centre.u, &sumA)
-	w.centre.u.Subtract(&w.centre.u, &p.u)
-	w.centre.v.Subtract(&c.u, &w.centre.u)
-	w.centre.v.Multiply(&w.centre.v, &slope)
-	w.centre.v.Subtract(&w.centre.v, &c.v)
+	fp.Add(&slope, &p.v, &minusV)
+	fp.Mul(&slope, &slope, &divisor)
+	fp.Sqr(&w.centre.u, &slope)
+	fp.Sub(&w.centre.u, &w.centre.u, &sumA)
+	fp.Sub(&w.centre.u, &w.centre.u, &p.u)
+	fp.Sub(&w.centre.v, &c.u, &w.centre.u)
+	fp.Mul(&w.centre.v, &w.centre.v, &slope)
+	fp.Sub(&w.centre.v, &w.centre.v, &c.v)
 
-	copy(w.public[walkerPairs][:], c.u.Bytes())
+	// Internal results may be non-canonical. Reduce each public value
+	// before using its bytes for either prefix filtering or output.
+	fp.Modp(&c.u)
+	w.public[walkerPairs] = Key(c.u)
 	for i := walkerPairs - 1; i >= 0; i-- {
 		p := &w.offsets[i]
 		invert(i)
-		sumAP.Add(&sumA, &p.u)
+		fp.Add(&sumAP, &sumA, &p.u)
 
 		// Even-sized blocks use one more negative offset than positive.
 		if i < walkerPairs-1 { // C+P
-			slope.Add(&minusV, &p.v)
-			slope.Multiply(&slope, &divisor)
-			u.Square(&slope)
-			u.Subtract(&u, &sumAP)
-			copy(w.public[walkerPairs+1+i][:], u.Bytes())
-
+			fp.Add(&slope, &minusV, &p.v)
+			fp.Mul(&slope, &slope, &divisor)
+			fp.Sqr(&u, &slope)
+			fp.Sub(&u, &u, &sumAP)
+			fp.Modp(&u)
+			w.public[walkerPairs+1+i] = Key(u)
 		}
 		// C-P
-		slope.Subtract(&minusV, &p.v)
-		slope.Multiply(&slope, &divisor)
-		u.Square(&slope)
-		u.Subtract(&u, &sumAP)
-		copy(w.public[walkerPairs-1-i][:], u.Bytes())
+		fp.Sub(&slope, &minusV, &p.v)
+		fp.Mul(&slope, &slope, &divisor)
+		fp.Sqr(&u, &slope)
+		fp.Sub(&u, &u, &sumAP)
+		fp.Modp(&u)
+		w.public[walkerPairs-1-i] = Key(u)
 	}
 }
 
