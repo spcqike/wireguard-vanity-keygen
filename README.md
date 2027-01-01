@@ -1,8 +1,10 @@
-# wg-vanity · 8bc503b-fast.1
+# wg-vanity · 8bc503b-fast.2
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die Suche verwendet die spezialisierte X25519-Funktion von curve25519-voi, lässt mit `-t` alle verfügbaren CPUs zu, korrigiert die Wahrscheinlichkeit für Buchstaben und synchronisiert das Sammeln mehrerer Ergebnisse. Mit `--no-estimate` beginnt die Suche direkt.
+Die CPU-Suche in fast.2 arbeitet inkrementell nach dem [Vorschlag von axllent](https://github.com/axllent/wireguard-vanity-keygen/issues/1#issuecomment-8248455521). Jeder Worker beginnt jeden Block mit einem neuen Zufallswert aus crypto/rand. Die bis zu 1.024 Kandidaten innerhalb eines Blocks sind verwandt. Deshalb verlässt höchstens ein Treffer den Block, auch bei überlappenden Suchmustern. Alle übrigen Kandidaten werden verworfen. Go crypto/ecdh prüft jedes ausgegebene Paar. Diese Implementierung wurde nicht unabhängig auditiert.
+
+Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
 Diese Ausgabe hat keinen Updater. `-v` gibt die lokale Version aus. Mit `-j` landen die Schlüsselpaare nur in einer neuen Datei und werden nicht zusätzlich im Terminal ausgegeben. Unter Linux und macOS fordert das Programm beim Anlegen 0600 an. Unter Windows gelten die Berechtigungen des Zielordners. Verwende für private Schlüssel einen geschützten Ordner.
 
@@ -36,5 +38,5 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.1" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.2" -o wg-vanity.exe .
 ```

@@ -96,13 +96,12 @@ func TestCrunchWordMatch(t *testing.T) {
 	c := New(opts, 0)
 
 	var matched []Pair
-	buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
 
 	// Run crunch until we get one match for a short common prefix.
 	// Base64 chars are a-z, A-Z, 0-9, +, / — single char prefix has 1/64 chance.
 	c.WordMap["a"] = &AtomicCounter{Value: 1}
 	for len(matched) == 0 {
-		c.crunch(func(p Pair) { matched = append(matched, p) }, buf)
+		c.search().run(32, func(p Pair) { matched = append(matched, p) })
 	}
 
 	if len(matched) != 1 {
@@ -118,11 +117,10 @@ func TestCrunchCaseSensitive(t *testing.T) {
 	c := New(opts, 0)
 
 	var matched []Pair
-	buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
 
 	c.WordMap["A"] = &AtomicCounter{Value: 1}
 	for len(matched) == 0 {
-		c.crunch(func(p Pair) { matched = append(matched, p) }, buf)
+		c.search().run(32, func(p Pair) { matched = append(matched, p) })
 	}
 
 	if !strings.HasPrefix(matched[0].Public, "A") {
@@ -135,12 +133,11 @@ func TestCrunchRegexpMatch(t *testing.T) {
 	c := New(opts, 0)
 
 	var matched []Pair
-	buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
 
 	re := regexp.MustCompile(`(?i)^[ab]`)
 	c.RegexpMap[re] = &AtomicCounter{Value: 1}
 	for len(matched) == 0 {
-		c.crunch(func(p Pair) { matched = append(matched, p) }, buf)
+		c.search().run(32, func(p Pair) { matched = append(matched, p) })
 	}
 
 	pub := strings.ToLower(matched[0].Public)
@@ -153,13 +150,12 @@ func TestCrunchCounterExhausted(t *testing.T) {
 	opts := Options{Cores: 1, CaseSensitive: false}
 	c := New(opts, 0)
 
-	buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
 	c.WordMap["a"] = &AtomicCounter{Value: 0} // already exhausted
 
 	var called int
 	// Run a few iterations; counter is 0 so completed=true on first call
 	for i := 0; i < 5; i++ {
-		c.crunch(func(Pair) { called++ }, buf)
+		c.search().run(32, func(Pair) { called++ })
 	}
 	if called != 0 {
 		t.Errorf("expected no matches when counter exhausted, got %d", called)

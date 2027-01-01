@@ -41,10 +41,11 @@ func main() {
 		os.Exit(0)
 	}
 
-	var summary, showVersion, noEstimate bool
+	var summary, showVersion, noEstimate, benchmark bool
 	var jsonFile string
 	flag.BoolVarP(&summary, "summary", "s", false, "print results when all are found (default false)")
 	flag.BoolVarP(&options.CaseSensitive, "case-sensitive", "c", false, "case sensitive match (default false)")
+	flag.BoolVar(&benchmark, "benchmark", false, "measure each search for two seconds and discard all results (default: vpn test wolke)")
 	flag.BoolVar(&noEstimate, "no-estimate", false, "start searching immediately without the two-second speed estimate")
 	flag.IntVarP(&options.Threads, "threads", "t", options.Cores, "threads")
 	flag.IntVarP(&options.LimitResults, "limit", "l", 1, "limit results to n (exists after)")
@@ -60,6 +61,15 @@ func main() {
 		return
 	}
 
+	if benchmark {
+		if noEstimate || jsonFile != "" || options.Timeout != "" || summary {
+			fmt.Fprintln(os.Stderr, "--benchmark cannot be combined with --no-estimate, --json, --summary or --timeout")
+			os.Exit(2)
+		}
+		if len(args) == 0 {
+			args = []string{"vpn", "test", "wolke"}
+		}
+	}
 	if len(args) < 1 {
 		flag.Usage()
 	}
@@ -78,21 +88,17 @@ func main() {
 
 	c := keygen.New(options, timeout)
 
-	var speed time.Duration
-	if !noEstimate {
-		fmt.Printf("Calculating speed: ")
-		var perSecond int64
-		perSecond, speed = c.CalculateSpeed()
-		fmt.Printf("%s calculations per second using %d CPU %s\n", keygen.NumberFormat(perSecond), options.Cores, keygen.Plural("core", int64(options.Cores)))
-	}
+	if !benchmark {
+		cs := "insensitive"
+		if options.CaseSensitive {
+			cs = "sensitive"
+		}
+		fmt.Printf("Case-%s search, exiting after %d %s\n",
+			cs, options.LimitResults, keygen.Plural("result", int64(options.LimitResults)))
 
-	cs := "insensitive"
-	if options.CaseSensitive {
-		cs = "sensitive"
+	} else {
+		fmt.Printf("CPU benchmark %s, %d threads, 2 s per search. All results discarded.\n", appVersion, options.Cores)
 	}
-	fmt.Printf("Case-%s search, exiting after %d %s\n",
-		cs, options.LimitResults, keygen.Plural("result", int64(options.LimitResults)))
-
 	for _, word := range args {
 		word = strings.Trim(word, " ")
 		sword := word
@@ -105,25 +111,20 @@ func main() {
 				sword = strings.ToLower(sword)
 			}
 			c.WordMap[sword] = &keygen.AtomicCounter{Value: int64(options.LimitResults)}
-			if noEstimate {
-				continue
+			if benchmark {
+				rate, _ := c.CalculateSpeed()
+				fmt.Printf("%s  %d keys/s\n", word, rate)
+				delete(c.WordMap, sword)
 			}
-			probability := keygen.CalculateProbability(sword, options.CaseSensitive)
-			estimate64 := int64(speed) * probability
-			estimate := time.Duration(estimate64)
-
-			fmt.Printf("Probability for \"%s\": 1 in %s (approx %s per match)\n",
-				word, keygen.NumberFormat(probability), keygen.HumanizeDuration(estimate))
 			continue
 		}
-
 		errMsg := keygen.IsValidRegex(sword)
 		if errMsg != "" {
 			fmt.Fprintln(os.Stderr, errMsg)
 			os.Exit(2)
 		}
 
-		if !noEstimate {
+		if !noEstimate && !benchmark {
 			fmt.Printf("Probability for \"%s\" cannot be calculated as it is a regular expression\n", sword)
 		}
 
@@ -146,8 +147,29 @@ func main() {
 			os.Exit(2)
 		}
 		c.RegexpMap[re] = &keygen.AtomicCounter{Value: int64(options.LimitResults)}
+		if benchmark {
+			rate, _ := c.CalculateSpeed()
+			fmt.Printf("%s  %d keys/s\n", word, rate)
+			delete(c.RegexpMap, re)
+		}
+	}
+	if benchmark {
+		return
+	}
+	var speed time.Duration
+	if !noEstimate {
+		fmt.Printf("Calculating speed: ")
+		var perSecond int64
+		perSecond, speed = c.CalculateSpeed()
+		fmt.Printf("%s calculations per second using %d CPU %s\n", keygen.NumberFormat(perSecond), options.Cores, keygen.Plural("core", int64(options.Cores)))
 	}
 
+	if !noEstimate {
+		for word := range c.WordMap {
+			probability := keygen.CalculateProbability(word, options.CaseSensitive)
+			fmt.Printf("Probability for %q: 1 in %s (approx %s per match)\n", word, keygen.NumberFormat(probability), keygen.HumanizeDuration(speed*time.Duration(probability)))
+		}
+	}
 	if timeout > time.Duration(0) {
 		fmt.Printf("\nQuitting after %v, or sooner if all matching keys are found...\n", timeout)
 	}

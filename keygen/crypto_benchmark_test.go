@@ -1,7 +1,6 @@
 package keygen
 
 import (
-	"encoding/base64"
 	"math"
 	"runtime"
 	"sync"
@@ -18,7 +17,7 @@ func BenchmarkKeygenGenerationSpeed(b *testing.B) {
 	}
 }
 
-// BenchmarkCrunchThroughput benchmarks concurrent crunch() throughput including
+// BenchmarkCrunchThroughput benchmarks concurrent block throughput including
 // key generation, base64 encoding, case conversion, and prefix matching.
 // This reflects the worker pool design: fixed goroutines loop internally.
 func BenchmarkCrunchThroughput(b *testing.B) {
@@ -28,9 +27,9 @@ func BenchmarkCrunchThroughput(b *testing.B) {
 	c.WordMap["zzzz"] = &AtomicCounter{Value: math.MaxInt64}
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
-		buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize)) // one per goroutine
+		s := c.search()
 		for pb.Next() {
-			c.crunch(func(Pair) {}, buf)
+			s.run(s.size, func(Pair) {})
 		}
 	})
 }

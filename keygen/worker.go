@@ -1,14 +1,12 @@
 package keygen
 
 import (
-	"encoding/base64"
 	"fmt"
 	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
-	"unsafe"
 )
 
 // Options struct
@@ -63,111 +61,37 @@ func New(options Options, timeout time.Duration) *Cruncher {
 	}
 }
 
-// Crunch will generate a new key and compare to the search(s).
-// buf is a caller-owned scratch buffer of length base64.StdEncoding.EncodedLen(KeySize);
-// passing it in avoids a heap allocation per call.
-func (c *Cruncher) crunch(cb func(match Pair), buf []byte) bool {
-	k, err := newPrivateKey()
-	if err != nil {
-		panic(err)
-	}
-
-	pubKey := k.Public()
-	base64.StdEncoding.Encode(buf, pubKey[:])
-
-	if !c.CaseSensitive {
-		for i, b := range buf {
-			if b >= 'A' && b <= 'Z' {
-				buf[i] = b + 32
-			}
-		}
-	}
-
-	// Zero-alloc string view of buf; safe because buf outlives this function
-	// and matchKey is never stored beyond this call.
-	matchKey := unsafe.String(unsafe.SliceData(buf), len(buf))
-
-	completed := true
-
-	for w, counter := range c.WordMap {
-		if counter.Get() <= 0 {
-			continue
-		}
-		completed = false
-		if strings.HasPrefix(matchKey, w) {
-			if counter.Dec() >= 0 {
-				cb(Pair{Private: k.String(), Public: base64.StdEncoding.EncodeToString(pubKey[:])})
-			}
-		}
-	}
-
-	for w, counter := range c.RegexpMap {
-		if counter.Get() <= 0 {
-			continue
-		}
-		completed = false
-		if w.MatchString(matchKey) {
-			if counter.Dec() >= 0 {
-				cb(Pair{Private: k.String(), Public: base64.StdEncoding.EncodeToString(pubKey[:])})
-			}
-		}
-	}
-
-	return completed
-}
-
-// CalculateSpeed returns average calculations per second based
-// on the time per run taken from 2 seconds runtime.
+// CalculateSpeed samples the real matcher with independent counters.
 func (c *Cruncher) CalculateSpeed() (int64, time.Duration) {
-	var n int64
-	atomic.StoreInt64(&n, 1)
-	start := time.Now()
-	done := make(chan struct{})
+	trial := New(c.Options, 0)
+	for w := range c.WordMap {
+		trial.WordMap[w] = &AtomicCounter{Value: 1 << 60}
+	}
+	for re := range c.RegexpMap {
+		trial.RegexpMap[re] = &AtomicCounter{Value: 1 << 60}
+	}
+	if len(trial.WordMap)+len(trial.RegexpMap) == 0 {
+		trial.WordMap["test"] = &AtomicCounter{Value: 1 << 60}
+	}
+	var total atomic.Int64
 	var wg sync.WaitGroup
-
+	start := time.Now()
 	for i := 0; i < c.Cores; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
-			for {
-				select {
-				case <-done:
-					return
-				default:
-				}
-				k, err := newPrivateKey()
-				if err != nil {
-					panic(err)
-				}
-				_ = k.String()
-				pubKey := k.Public()
-				base64.StdEncoding.Encode(buf, pubKey[:])
-				for i, b := range buf {
-					if b >= 'A' && b <= 'Z' {
-						buf[i] = b + 32
-					}
-				}
-				t := unsafe.String(unsafe.SliceData(buf), len(buf))
-				for w := range c.WordMap {
-					_ = strings.HasPrefix(t, w)
-				}
-				for w := range c.RegexpMap {
-					_ = w.MatchString(t)
-				}
-				atomic.AddInt64(&n, 1)
+			s := trial.search()
+			var count int64
+			for time.Since(start) < 2*time.Second {
+				count += int64(s.run(s.size, func(Pair) {}))
 			}
+			total.Add(count)
 		}()
 	}
-
-	time.Sleep(2 * time.Second)
-	close(done)
 	wg.Wait()
-
-	total := atomic.LoadInt64(&n)
 	elapsed := time.Since(start)
-	estimate := time.Duration(int64(elapsed) / total)
-	return total / 2, estimate
+	n := max(total.Load(), 1)
+	return int64(float64(n) / elapsed.Seconds()), elapsed / time.Duration(n)
 }
 
 // CalculateProbability calculates the probability that a string
@@ -212,49 +136,21 @@ func (c *Cruncher) CollectToSlice() []Pair {
 func (c *Cruncher) Find(cb func(match Pair)) {
 	var wg sync.WaitGroup
 
-	if c.timeout == time.Duration(0) {
-		for i := 0; i < c.Cores; i++ {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
-				for !c.Abort.Load() {
-					if c.crunch(cb, buf) {
-						c.Abort.Store(true)
-						return
-					}
-				}
-			}()
-		}
-		wg.Wait()
-		return
+	if c.timeout > 0 {
+		timer := time.AfterFunc(c.timeout, func() { c.timedOut.Store(true); c.Abort.Store(true) })
+		defer timer.Stop()
 	}
-
-	t := time.NewTimer(c.timeout)
-	defer t.Stop()
-
 	for i := 0; i < c.Cores; i++ {
 		wg.Add(1)
-		go func(t *time.Timer) {
+		go func() {
 			defer wg.Done()
-			buf := make([]byte, base64.StdEncoding.EncodedLen(KeySize))
-			for !c.Abort.Load() {
-				if c.crunch(cb, buf) {
-					c.Abort.Store(true)
-					return
-				}
-				select {
-				case <-t.C:
-					c.timedOut.Store(true)
-					c.Abort.Store(true)
-					return
-				default:
-				}
+			s := c.search()
+			for !c.Abort.Load() && s.active() {
+				s.run(s.size, cb)
 			}
-		}(t)
+		}()
 	}
 	wg.Wait()
-
 	if c.timedOut.Load() {
 		fmt.Printf("Timed out after %v\n", c.timeout)
 	}
