@@ -143,6 +143,7 @@ func buildOffsets(walkerBatchSize int) []montgomeryPoint {
 // Keys from the same starting point are related: knowing one private key makes it easy
 // to find the others. reset must be called after every key that is given to the user.
 type keyWalker struct {
+	vector     *vectorState
 	batchStart PrivateKey      // private key of public[0]
 	next       PrivateKey      // batchStart of the next batch
 	centre     montgomeryPoint // public key of the centre of the next batch
@@ -155,12 +156,19 @@ type keyWalker struct {
 
 // newKeyWalker returns a keyWalker with a random starting point
 func newKeyWalker(size int) *keyWalker {
+	return makeKeyWalker(size, false)
+}
+
+func makeKeyWalker(size int, scalar bool) *keyWalker {
 	offsets := walkerOffsets(size)
 	w := &keyWalker{
 		offsets:  offsets,
 		public:   make([]Key, size),
 		diffs:    make([]fp.Elt, len(offsets)),
 		products: make([]fp.Elt, len(offsets)),
+	}
+	if !scalar {
+		w.initVector()
 	}
 	w.reset()
 	return w
@@ -268,9 +276,14 @@ func (w *keyWalker) startProductsGo(inv, cu *fp.Elt) {
 // Reference path for all architectures. The centre, the advance to the next
 // block and the single unpaired key are already handled by fill.
 func (w *keyWalker) finishPairsGo(inv, sumA, minusV *fp.Elt) {
+	w.finishTail(inv, sumA, minusV, 0)
+}
+
+// finishTail handles the scalar pairs left after complete vector groups.
+func (w *keyWalker) finishTail(inv, sumA, minusV *fp.Elt, first int) {
 	mid := len(w.public) / 2
 	var divisor, sumAP, slope, u fp.Elt
-	for i := mid - 2; i >= 0; i-- {
+	for i := mid - 2; i >= first; i-- {
 		p := &w.offsets[i]
 		fp.Mul(&divisor, inv, &w.products[i])
 		fp.Mul(inv, inv, &w.diffs[i])

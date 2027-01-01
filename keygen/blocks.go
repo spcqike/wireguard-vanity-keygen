@@ -12,6 +12,7 @@ func (c *Cruncher) BenchmarkBlocks(out io.Writer) {
 	const rounds = 3
 	sizes := []int{64, 128, 256, 512, 1024, 2048, 4096}
 	rates := make(map[int][]int64)
+	fmt.Fprintf(out, "CPU path: 64-256 %s, 512-4096 %s\n", backend(64, c.Scalar), backend(512, c.Scalar))
 	fmt.Fprintln(out, "3 rounds per size, 250 ms warmup + 1 s measured. Same search in every run.")
 	for r := 0; r < rounds; r++ {
 		fmt.Fprintf(out, "Round %d (block=keys/s)", r+1)

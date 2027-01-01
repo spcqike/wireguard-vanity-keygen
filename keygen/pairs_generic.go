@@ -11,3 +11,8 @@ func (w *keyWalker) finishPairs(inv, sumA, minusV *fp.Elt) {
 func (w *keyWalker) startProducts(inv, cu *fp.Elt) {
 	w.startProductsGo(inv, cu)
 }
+
+type vectorState struct{}
+
+func (w *keyWalker) initVector()           {}
+func backend(size int, scalar bool) string { return "portable" }

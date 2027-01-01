@@ -60,7 +60,7 @@ The fast.6 merge brings in upstream develop at `32c94e0`, which has
 the same files as v1.1.0. Its reference in this table is fast.5.
 This row includes the upstream generator improvement.
 
-The release CSVs contain selected earlier native measurements. These
+The release CSVs through fast.10 contain selected earlier native measurements. These
 are separate comparisons between adjacent versions using the shipped
 programs with three threads and the same block size within each pair.
 In those files `expand24` is the joint search for the prefixes of
@@ -73,3 +73,4 @@ from the CSV. Each run lasts two seconds.
 - [release-8.csv](release-8.csv) compares fast.7 with fast.8 on Linux.
 - [release-9.csv](release-9.csv) compares fast.8 with fast.9 on Linux and Windows x64 under Wine on the same VM.
 - [release-10.csv](release-10.csv) compares fast.9 with fast.10 on Linux and Windows x64 under Wine on the same VM.
+- [release-11.csv](release-11.csv) compares fast.10 with fast.11 on Linux and Windows x64 under Wine on the same VM. This file includes 1, 3 and 4 threads. Each pair uses the thread count and block size shown in the CSV. Order alternates each round. The three ordinary prefixes use three rounds. Other searches use five. The VM exposes AVX2 and BMI2 without ADX. Results depend on the machine. To compare the original scalar backend directly within fast.11, repeat a test with `--scalar`.

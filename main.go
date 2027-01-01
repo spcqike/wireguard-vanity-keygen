@@ -45,6 +45,7 @@ func main() {
 	flag.BoolVarP(&summary, "summary", "s", false, "print results when all are found (default false)")
 	flag.BoolVarP(&options.CaseSensitive, "case-sensitive", "c", false, "case sensitive match (default false)")
 	flag.BoolVar(&blocks, "benchmark-blocks", false, "compare CPU blocks 64 to 4096, 3 rounds of 1 s (default search: test)")
+	flag.BoolVar(&options.Scalar, "scalar", false, "disable four-way AVX2 for comparison with fast.10")
 	flag.IntVar(&options.BlockSize, "block", 0, "CPU block size (64,128,256,512,1024,2048,4096 or 0 for automatic)")
 	flag.BoolVar(&benchmark, "benchmark", false, "measure each search for two seconds, together with --expand (default: vpn test wolke)")
 	flag.BoolVar(&noEstimate, "no-estimate", false, "start searching immediately without the two-second speed estimate")
@@ -146,7 +147,7 @@ func main() {
 				fatal(err)
 			}
 			rate, _ := trial.CalculateSpeed()
-			fmt.Printf("%s  %d keys/s\n", arg, rate)
+			fmt.Printf("%s  %d keys/s  [%s]\n", arg, rate, trial.Backend())
 		}
 		return
 	}
@@ -167,7 +168,7 @@ func main() {
 			c.BenchmarkBlocks(os.Stdout)
 		} else {
 			rate, _ := c.CalculateSpeed()
-			fmt.Printf("%d keys/s\n", rate)
+			fmt.Printf("%d keys/s  [%s]\n", rate, c.Backend())
 		}
 		return
 	}

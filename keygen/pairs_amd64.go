@@ -26,6 +26,13 @@ func cpuMode(bmi2, adx bool) uint8 {
 
 var nativeMode = cpuMode(cpu.X86.HasBMI2, cpu.X86.HasADX)
 
+func backend(size int, scalar bool) string {
+	if !scalar && vectorEnabled(size) {
+		return "AVX2 x4"
+	}
+	return [...]string{"x64", "BMI2", "BMI2+ADX"}[nativeMode]
+}
+
 // pairsAMD64 reads count entries in reverse, storing keys at offsets
 // [-count,-1] and [1,count] from centre. The inputs are read-only.
 //
@@ -33,6 +40,10 @@ var nativeMode = cpuMode(cpu.X86.HasBMI2, cpu.X86.HasADX)
 func pairsAMD64(points *montgomeryPoint, diffs, products, invPtr, sumA, minusV *fp.Elt, centre *Key, count int, mode uint8)
 
 func (w *keyWalker) finishPairs(inv, sumA, minusV *fp.Elt) {
+	if w.vector != nil {
+		w.finishVector(inv, sumA, minusV)
+		return
+	}
 	mid := len(w.public) / 2
 	pairsAMD64(&w.offsets[0], &w.diffs[0], &w.products[0], inv, sumA, minusV, &w.public[mid], mid-1, nativeMode)
 }
@@ -48,6 +59,10 @@ func (w *keyWalker) startProducts(inv, cu *fp.Elt) {
 	n := len(w.offsets)
 	if n < 3 || len(w.public) != 2*(n-1) || len(w.diffs) != n || len(w.products) != n {
 		panic("invalid key block layout")
+	}
+	if w.vector != nil {
+		w.startVector(inv, cu)
+		return
 	}
 	fp.SetOne(inv)
 	productsAMD64(&w.offsets[0], &w.diffs[0], &w.products[0], inv, cu, len(w.offsets), nativeMode)

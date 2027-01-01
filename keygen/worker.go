@@ -13,6 +13,7 @@ import (
 // Options struct
 type Options struct {
 	BlockSize     int
+	Scalar        bool // opt out of the four-lane x64 backend
 	LimitResults  int
 	Threads       int
 	CaseSensitive bool

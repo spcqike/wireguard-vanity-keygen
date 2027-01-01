@@ -83,6 +83,9 @@ func (c *Cruncher) search() *search {
 	return s
 }
 
+// Backend describes the effective CPU path for this search and block size.
+func (c *Cruncher) Backend() string { return backend(c.search().size, c.Scalar) }
+
 func (s *search) active() bool {
 	if s.only != nil {
 		return s.only.Get() > 0
@@ -166,7 +169,7 @@ func (s *search) candidate(pub *Key) bool {
 // when another worker has already claimed the last result for this pattern.
 func (s *search) run(n int, cb func(Pair)) int {
 	if s.walker == nil || len(s.walker.public) != n {
-		s.walker = newKeyWalker(n)
+		s.walker = makeKeyWalker(n, s.c.Scalar)
 	}
 	w := s.walker
 	w.fill()
