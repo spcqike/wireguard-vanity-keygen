@@ -21,11 +21,6 @@ import (
 
 const format = "wg-vanity-search-v1"
 
-type target struct {
-	name    string
-	counter *keygen.AtomicCounter
-	matches func(string) bool
-}
 type savedHit struct {
 	keygen.Pair
 	Target int `json:"patternIndex"`
@@ -60,7 +55,7 @@ func (p *progress) complete() bool {
 	return true
 }
 
-var invalid = errors.New("invalid or incompatible checkpoint, expected an intact fast.4 search file")
+var invalid = errors.New("invalid or incompatible checkpoint, expected a search file from fast.4 or newer")
 
 func (p *progress) restore(t []target) error {
 	if len(t) != len(p.Patterns) || len(t) != len(p.Counts) {

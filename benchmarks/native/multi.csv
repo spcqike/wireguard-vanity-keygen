@@ -1,0 +1,11 @@
+round,sequence,version,pattern,candidates_per_s
+1,1,fast.4,24-prefixes,4835192
+1,2,fast.5,24-prefixes,6761734
+2,3,fast.5,24-prefixes,6786889
+2,4,fast.4,24-prefixes,4840275
+3,5,fast.4,24-prefixes,4724108
+3,6,fast.5,24-prefixes,6826552
+4,7,fast.5,24-prefixes,6726152
+4,8,fast.4,24-prefixes,4732589
+5,9,fast.4,24-prefixes,4708493
+5,10,fast.5,24-prefixes,6761336

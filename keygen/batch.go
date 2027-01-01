@@ -90,10 +90,11 @@ type search struct {
 	last *AtomicCounter
 	mask uint64
 	block
-	c      *Cruncher
-	size   int
-	prefix string
-	only   *AtomicCounter
+	c       *Cruncher
+	size    int
+	lengths []int
+	prefix  string
+	only    *AtomicCounter
 }
 
 func (c *Cruncher) search() *search {
@@ -110,6 +111,21 @@ func (c *Cruncher) search() *search {
 	}
 	if ValidBlock(c.BlockSize) {
 		s.size = c.BlockSize
+	}
+	// Index by prefix length, so many alternatives need only one map
+	// lookup per distinct length. Prefer longer overlapping targets.
+	if s.only == nil {
+		var used [45]bool
+		for w := range c.WordMap {
+			if len(w) <= 44 {
+				used[len(w)] = true
+			}
+		}
+		for n := 44; n >= 0; n-- {
+			if used[n] {
+				s.lengths = append(s.lengths, n)
+			}
+		}
 	}
 	s.compilePrefix()
 	return s
@@ -137,6 +153,8 @@ func (s *search) match(pub Key) *AtomicCounter {
 	n := len(pub)
 	if s.only != nil {
 		n = min(n, 3*((len(s.prefix)+3)/4))
+	} else if len(s.c.RegexpMap) == 0 && len(s.lengths) > 0 {
+		n = min(n, 3*((s.lengths[0]+3)/4))
 	}
 	encoded := buf[:base64.StdEncoding.EncodedLen(n)]
 	base64.StdEncoding.Encode(encoded, pub[:n])
@@ -153,8 +171,8 @@ func (s *search) match(pub Key) *AtomicCounter {
 		}
 		return nil
 	}
-	for w, a := range s.c.WordMap {
-		if a.Get() > 0 && strings.HasPrefix(string(encoded), w) {
+	for _, length := range s.lengths {
+		if a := s.c.WordMap[string(encoded[:length])]; a != nil && a.Get() > 0 {
 			return a
 		}
 	}

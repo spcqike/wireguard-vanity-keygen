@@ -13,6 +13,7 @@ normal variation on a shared VM. Small changes can be noise.
 | fast.2 | 5,716,031 | +3006.5% | 3,462,765 | +1813.4% |
 | fast.3 | 6,931,213 | +21.3% | 6,908,247 | +99.5% |
 | fast.4 | 6,985,012 | +0.8% | 6,886,760 | -0.3% |
+| fast.5 | 7,114,199 | +1.8% | 6,759,926 | -1.8% |
 
 ## How to read the data
 
@@ -42,3 +43,10 @@ fast.2 the benchmark uses the search loop and elapsed time with a
 default block of 1,024 for both patterns. This difference is included
 in the delta for fast.2. None of the runs time JSON output or recovery.
 Percentages describe a full revision, not the isolated cost of each line.
+
+## Additional workloads
+
+[multi.csv](multi.csv) measures 24 explicit prefixes in fast.4 and fast.5.
+Build `testdata/measure24.go` from this directory as above and run it
+without arguments. The driver supplies the same list to both versions.
+This measures lookups independently of CLI parsing and expansion.

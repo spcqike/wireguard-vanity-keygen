@@ -1,4 +1,4 @@
-# wg-vanity · 8bc503b-fast.4
+# wg-vanity · 8bc503b-fast.5
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
@@ -38,9 +38,28 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.4" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=8bc503b-fast.5" -o wg-vanity.exe .
 ```
 
+
+## Alle Varianten eines Präfixes mit fast.5 suchen
+
+Die native CPU-Version kann mit `--expand` aus einem verankerten regulären Ausdruck einzelne Präfixe bilden. Die Vorschau erzeugt keine Schlüssel und schreibt keine Datei.
+
+```powershell
+$regex = '^(Ik[e3]|St[a4]n|Jul[i1][a4])[HPM]/'
+.\wg-vanity.exe --expand --list-targets $regex
+.\wg-vanity.exe --expand -t 4 --block 4096 -j varianten.json $regex
+.\wg-vanity.exe --resume varianten.json
+```
+
+Der zweite Programmaufruf sucht alle 24 Präfixe gleichzeitig. Die letzte Zeile ist für den Neustart nach einer Pause vorgesehen. Unter Linux und macOS verwende `./wg-vanity` und setze das Muster direkt in einfache Anführungszeichen. Die JSON-Datei enthält private Schlüssel. Verwende einen geschützten Ordner und einen neuen Dateinamen.
+
+- Standardmäßig genügt ein Treffer je Ziel. Mit `-l 2` sind es zwei je Ziel, hier 48 Schlüsselpaare. Ein Treffer wird nur einem Ziel gutgeschrieben. Bei Überschneidungen hat das längste offene Präfix Vorrang.
+- Ohne `-c` gelten große und kleine Buchstaben als gleich. Doppelte Ziele werden zusammengefasst. Mit `-c` muss die Schreibweise genau stimmen.
+- Der Zähler zeigt vollständig erfüllte Ziele. Die JSON-Datei speichert unter `patterns` die einzelnen Präfixe. Mit `--resume` werden nur die offenen Ziele fortgesetzt. Ältere Suchstände behalten ihre ursprüngliche Zielaufteilung.
+- Ohne `--expand` gilt ein Regex wie bisher als ein Suchziel. Mit `--expand --benchmark` werden alle Varianten gemeinsam gemessen.
+- Für die Expansion müssen Regexe mit `^` beginnen. Unterstützt sind gruppierte Alternativen, Base64-Zeichen, positive Zeichenklassen, optionale Teile und begrenzte Wiederholungen. Ein wörtliches Plus im Regex wird mit `\+` geschrieben. Leere Präfixe, Platzhalter und unbegrenzte Wiederholungen werden abgelehnt. Die Expansion ist auf 4.096 verschiedene Präfixe mit je maximal 42 Zeichen begrenzt. Sehr komplexe Ausdrücke können schon vorher abgewiesen werden.
 
 ## Native CPU-Suche mit Zwischenständen ab fast.4
 
@@ -51,7 +70,7 @@ In PowerShell starten und später mit der zweiten Zeile fortsetzen. Unter Linux 
 .\wg-vanity.exe --resume suche.json
 ```
 
-Der erste Aufruf verlangt zwei Treffer je Suchmuster. Eine geklammerte Alternative zählt als ein Muster. Mit `-j` legt fast.4 die JSON-Datei vor der Suche neu an. Bestehende Dateien bleiben geschützt. Die Datei enthält private Schlüssel. Verwende einen geschützten lokalen Ordner. Lass die Datei und die leere Sperrdatei mit der Endung `.lock` während der Suche unverändert. Die Sperrdatei darf nach dem Ende liegen bleiben. Eine neue Suche benötigt einen neuen Dateinamen.
+Der erste Aufruf verlangt zwei Treffer je Suchmuster. Ohne `--expand` zählt eine geklammerte Alternative als ein Muster. Mit `-j` legt das Programm die JSON-Datei vor der Suche neu an. Bestehende Dateien bleiben geschützt. Die Datei enthält private Schlüssel. Verwende einen geschützten lokalen Ordner. Lass die Datei und die leere Sperrdatei mit der Endung `.lock` während der Suche unverändert. Die Sperrdatei darf nach dem Ende liegen bleiben. Eine neue Suche benötigt einen neuen Dateinamen.
 
 Während der Suche zeigt das Terminal jede Sekunde die aktive Laufzeit, den aktuellen Durchsatz, die Zahl der geprüften Kandidaten und den Stand je Muster. Mit `-j` bleiben Schlüssel aus der Konsole. Die Datei enthält unter `results` die Paare und ihren nullbasierten `patternIndex` in `patterns`. Die gleich geordneten `counts` zeigen die Treffer je Muster. Nach jedem Treffer, mindestens einmal pro Minute sowie beim regulären Beenden wird die Datei über eine temporäre Datei im selben Ordner aktualisiert. Ein Speicherfehler stoppt die Suche. Bei einem harten Abbruch zählt der letzte erfolgreiche Speicherstand. Eine zurückgebliebene temporäre Datei kann ebenfalls private Schlüssel enthalten.
 

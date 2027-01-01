@@ -50,6 +50,13 @@ func runSearch(c *keygen.Cruncher, targets []target, p *progress, file *checkpoi
 			width = 0
 		}
 	}
+	completed := 0
+	for _, count := range p.Counts {
+		if count == p.Limit {
+			completed++
+		}
+	}
+	many := len(p.Patterns) > 4
 	rate := int64(0)
 	show := func(final bool) {
 		update()
@@ -61,8 +68,11 @@ func runSearch(c *keygen.Cruncher, targets []target, p *progress, file *checkpoi
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s | %s | %s keys/s | %s checked", p.Status, (time.Duration(p.Elapsed) * time.Millisecond).Round(time.Second), keygen.NumberFormat(rate), keygen.NumberFormat(int64(p.Attempts)))
-		for i, name := range p.Patterns {
-			fmt.Fprintf(&b, " | %q %d/%d", name, p.Counts[i], p.Limit)
+		fmt.Fprintf(&b, " | %d/%d targets", completed, len(p.Patterns))
+		if !many {
+			for i, name := range p.Patterns {
+				fmt.Fprintf(&b, " | %q %d/%d", name, p.Counts[i], p.Limit)
+			}
 		}
 		clearLine()
 		if tty && !final {
@@ -96,6 +106,9 @@ func runSearch(c *keygen.Cruncher, targets []target, p *progress, file *checkpoi
 				continue
 			}
 			p.Counts[hit.Target]++
+			if p.Counts[hit.Target] == p.Limit {
+				completed++
+			}
 			if file != nil || summary {
 				p.Results = append(p.Results, hit)
 			}
@@ -105,6 +118,10 @@ func runSearch(c *keygen.Cruncher, targets []target, p *progress, file *checkpoi
 			} else if !summary {
 				clearLine()
 				printPair(hit.Pair)
+			}
+			if many && saveErr == nil {
+				clearLine()
+				fmt.Fprintf(os.Stderr, "%d/%d targets | %q %d/%d\n", completed, len(p.Patterns), p.Patterns[hit.Target], p.Counts[hit.Target], p.Limit)
 			}
 		}
 	}

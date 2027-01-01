@@ -104,3 +104,24 @@ func TestBlockChoices(t *testing.T) {
 		t.Fatal("median")
 	}
 }
+
+func TestMultiPrefixLookup(t *testing.T) {
+	k := fresh(1)
+	pub := k.Public()
+	w := pub.String()
+	c := New(Options{CaseSensitive: true}, 0)
+	for _, n := range []int{1, 4, 5, 7, 43, 44} {
+		c.WordMap[w[:n]] = &AtomicCounter{Value: 1}
+	}
+	s := c.search()
+	for _, n := range []int{44, 43, 7, 5, 4, 1} {
+		a := s.match(pub)
+		if a != c.WordMap[w[:n]] {
+			t.Fatalf("expected length %d", n)
+		}
+		a.Dec()
+	}
+	if s.match(pub) != nil || s.active() {
+		t.Fatal("exhausted target still active")
+	}
+}
