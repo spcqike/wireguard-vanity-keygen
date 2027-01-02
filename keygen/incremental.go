@@ -143,6 +143,7 @@ func buildOffsets(walkerBatchSize int) []montgomeryPoint {
 // Keys from the same starting point are related: knowing one private key makes it easy
 // to find the others. reset must be called after every key that is given to the user.
 type keyWalker struct {
+	groups     *groupFilter
 	vector     *vectorState
 	wide       *wideState
 	batchStart PrivateKey      // private key of public[0]
@@ -199,7 +200,8 @@ func (w *keyWalker) seek(k PrivateKey) {
 	w.centre.set(new(edwards25519.Point).ScalarBaseMult(s))
 }
 
-// fill calculates the next batch of public keys.
+// fill calculates the next batch of public keys. For filtered searches,
+// only marked groups and the scalar output slots may be read.
 //
 // The batch is made of the centre C, and C+P and C-P for each offset P:
 //

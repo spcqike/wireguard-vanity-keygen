@@ -134,6 +134,17 @@ func TestVectorEdges(t *testing.T) {
 			if !slices.Equal(w.public, expected) {
 				t.Fatalf("pair at %d/%d", r, k)
 			}
+			// Exercise the early rejection with the same carry-heavy data
+			// and a different mandatory byte pair in every lane.
+			for lane := range 4 {
+				clear(w.public)
+				w.groups = groupForKey(expected[size/2+1+lane])
+				got = fp.Elt{1}
+				w.finishVector(&got, &x, &y)
+				if w.groups.live[8]&2 == 0 || !slices.Equal(w.public[9:13], expected[9:13]) {
+					t.Fatalf("preview at %d/%d lane %d", r, k, lane)
+				}
+			}
 		}
 	}
 }

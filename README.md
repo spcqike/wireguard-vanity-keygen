@@ -1,18 +1,20 @@
-# wg-vanity · 846a5c9-fast.12
+# wg-vanity · 846a5c9-fast.13
 
 Portable, inoffizielle Fassung von [axllent/wireguard-vanity-keygen](https://github.com/axllent/wireguard-vanity-keygen/tree/8bc503b5b6dc0cdc912bf457b4d662e1d153cdcc). Der Ordner enthält den vollständigen Quellcode für die hier gebauten Programme. Die ursprüngliche Dokumentation steht in UPSTREAM.md, die Lizenz in LICENSE.
 
-Die CPU-Suche in fast.12 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Für die Berechnung innerhalb eines Blocks verwendet fast.12 das Paket `math/fp25519` aus Cloudflare CIRCL v1.6.5. Beim Start fasst der Generator die Umwandlung der öffentlichen Tabelleneinträge in Gruppen von bis zu 64 zusammen. Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
+Die CPU-Suche in fast.13 übernimmt die Blockberechnung und Regex-Filter aus [axllent v1.1.0, Commit 846a5c9](https://github.com/axllent/wireguard-vanity-keygen/releases/tag/v1.1.0). Für die Berechnung innerhalb eines Blocks verwendet fast.13 das Paket `math/fp25519` aus Cloudflare CIRCL v1.6.5. Beim Start fasst der Generator die Umwandlung der öffentlichen Tabelleneinträge in Gruppen von bis zu 64 zusammen. Die Anpassung unterstützt weiterhin wählbare Blockgrößen, mit 1.024 als Standard ab drei Präfixzeichen. Das Original verwendet 1.025. Jeder Worker startet mit crypto/rand und setzt die Folge über Blockgrenzen fort. Die Kandidaten derselben Folge sind mathematisch verwandt. Vor der Ausgabe eines Treffers prüft Go crypto/ecdh das Schlüsselpaar und der Worker wählt einen neuen zufälligen Start. Pro Folge wird höchstens ein Paar ausgegeben. Ein Zwischenstand speichert keinen internen Rechenzustand. Beim Fortsetzen starten die Worker wieder mit frischem Zufall. Diese Implementierung wurde nicht unabhängig auditiert.
 
 Mit `--benchmark -t 4` misst du vpn, test und wolke für je zwei Sekunden ohne Schlüsselausgabe. Optional folgen eigene Suchmuster. Die normale Suche misst die Geschwindigkeit vor dem Start mit denselben Mustern und getrennten Zählern. Mit `--no-estimate` beginnt sie direkt.
 
 Diese Ausgabe hat keinen Updater. `-v` gibt die lokale Version aus. Mit `-j` landen die Schlüsselpaare nur in einer neuen Datei und werden nicht zusätzlich im Terminal ausgegeben. Unter Linux und macOS fordert das Programm beim Anlegen 0600 an. Unter Windows gelten die Berechtigungen des Zielordners. Verwende für private Schlüssel einen geschützten Ordner.
 
-## Native Berechnung in fast.12
+## Native Berechnung in fast.13
 
-Windows und Linux auf x64 verwenden ab Blockgröße 512 vier parallele Rechenbahnen, wenn AVX2 zur Verfügung steht. Unterstützt die CPU zusätzlich AVX512F, AVX512DQ und AVX512IFMA und kann das Betriebssystem diese Befehle nutzen, probiert fast.12 den experimentellen Achtfach-Code. Vor der ersten Verwendung prüft das Programm 528 öffentliche Werte aus zwei Blöcken mit Go X25519. Bei einer Abweichung meldet es den Fehler und bleibt für den ganzen Prozess bei AVX2. Die Überprüfung jedes echten Treffers bleibt unabhängig davon aktiv.
+Windows und Linux auf x64 verwenden ab Blockgröße 512 vier parallele Rechenbahnen, wenn AVX2 zur Verfügung steht. Unterstützt die CPU zusätzlich AVX512F, AVX512DQ und AVX512IFMA und kann das Betriebssystem diese Befehle nutzen, probiert fast.13 den experimentellen Achtfach-Code. Vor der ersten Verwendung prüft das Programm 528 öffentliche Werte aus zwei Blöcken mit Go X25519. Anschließend prüft es die Gruppen an beiden Rändern eines Blocks nochmals mit aktivem Vorfilter. Bei einer Abweichung meldet es den Fehler und bleibt für den ganzen Prozess bei AVX2. Die Überprüfung jedes echten Treffers bleibt unabhängig davon aktiv.
 
-Für kleinere Blöcke und auf x64 ohne AVX2 bleibt der bisherige skalare Rechenweg aktiv. ARM64 verwendet weiterhin die portable Berechnung. Bei Blöcken ab 512 kann ein Vorfilter die ersten beiden Base64-Zeichen mit einem einzigen Tabellenzugriff prüfen. Jeder mögliche Treffer durchläuft weiter den vollständigen Abgleich. GPU-Testversion und Browser bleiben unverändert.
+Für kleinere Blöcke und auf x64 ohne AVX2 bleibt der bisherige skalare Rechenweg aktiv. ARM64 verwendet weiterhin die portable Berechnung. Bei Blöcken ab 512 kann ein Vorfilter die ersten beiden Base64-Zeichen mit einem einzigen Tabellenzugriff prüfen. Jeder mögliche Treffer durchläuft weiter den vollständigen Abgleich.
+
+Bei passenden Präfixen und verankerten regulären Ausdrücken prüft fast.13 auf x64 die ersten zwei Bytes in Vierer- oder Achtergruppen. Dazu reichen Teile der letzten Berechnung. Die Prüfung lässt beide möglichen Werte bei einem Übertrag zu. Wenn eine Gruppe einen Treffer enthalten könnte, berechnet der Generator die vollständigen öffentlichen Schlüssel dieser Gruppe. Er prüft die Kandidaten in ihrer ursprünglichen Reihenfolge. Andernfalls überspringt er die restliche Berechnung der Gruppe. Bei zu vielen erlaubten Bytekombinationen oder einem späteren Suchfenster läuft die bisherige vollständige Berechnung. Die Anzeige `Early group filter on fast.13: true` bestätigt den aktiven Filter beim Vergleich. GPU-Testversion und Browser bleiben unverändert.
 
 ### Auf dem eigenen Prozessor vergleichen
 
@@ -20,15 +22,15 @@ Für kleinere Blöcke und auf x64 ohne AVX2 bleibt der bisherige skalare Rechenw
 .\wg-vanity.exe --benchmark-simd -t 15 --block 4096 '^(ike/|ik3/)'
 ```
 
-Die Messung dauert rund 23 Sekunden. Wenn dein Gerät weniger als 15 logische Prozessoren meldet, passe die Threadzahl an oder lasse `-t 15` weg. Die erste Zeile mit Blockgröße nennt die aktiven Rechenwege. `[AVX512-IFMA x8]` kennzeichnet die acht parallelen Bahnen. Bei zweimal `[AVX2 x4]` siehst du vor allem die Wirkung des neuen Filters. Die VM für die [veröffentlichten Messungen](benchmarks/native/release-12.csv) verfügt nur über AVX2. Die Achtfach-Berechnung wurde im Emulator auf korrekte Ergebnisse geprüft. Der Geschwindigkeitsgewinn auf entsprechender Hardware ist offen.
+Die Messung dauert rund 23 Sekunden. Wenn dein Gerät weniger als 15 logische Prozessoren meldet, passe die Threadzahl an oder lasse `-t 15` weg. Die erste Zeile mit Blockgröße nennt die aktiven Rechenwege. `[AVX512-IFMA x8]` kennzeichnet die acht parallelen Bahnen. Bei zweimal `[AVX2 x4]` siehst du vor allem die Wirkung des neuen Filters. Die VM für die [veröffentlichten Messungen](benchmarks/native/release-13.csv) verfügt nur über AVX2. Die Achtfach-Berechnung wurde im Emulator auf korrekte Ergebnisse geprüft. Der Geschwindigkeitsgewinn auf entsprechender Hardware ist offen.
 
-Der Test vergleicht den Rechenweg von fast.11 und die automatische Wahl von fast.12 innerhalb derselben EXE. Beide erhalten dasselbe Suchmuster, dieselbe Blockgröße und dieselbe Threadzahl. Fünf Runden wechseln die Reihenfolge. Jeder Lauf hat 250 ms Vorlauf und zwei Sekunden Messzeit. Alle Treffer werden verworfen. Die letzte Zeile nennt Mediane und prozentuale Änderung. Für 24 unabhängige Suchziele verwende zum Beispiel
+Der Test vergleicht den Rechenweg von fast.11 und die automatische Wahl von fast.13 innerhalb derselben EXE. Beide erhalten dasselbe Suchmuster, dieselbe Blockgröße und dieselbe Threadzahl. Fünf Runden wechseln die Reihenfolge. Jeder Lauf hat 250 ms Vorlauf und zwei Sekunden Messzeit. Alle Treffer werden verworfen. Die letzte Zeile nennt Mediane und prozentuale Änderung. Für 24 unabhängige Suchziele verwende zum Beispiel
 
 ```powershell
 .\wg-vanity.exe --benchmark-simd -t 15 --block 4096 --expand '^(Ik[e3]|St[a4]n|Jul[i1][a4])[HPM]/'
 ```
 
-Mit `--fast11` kannst du auch bei einer echten Suche den vorherigen Rechenweg samt bisherigem Filter wählen. `--scalar` deaktiviert beide SIMD-Varianten. Diese Optionen schließen einander aus und können nicht mit `--benchmark-simd` kombiniert werden.
+Mit `--fast11` kannst du auch bei einer echten Suche den Rechenweg von fast.11 samt bisherigem Filter wählen. `--scalar` deaktiviert beide SIMD-Varianten. Diese Optionen schließen einander aus und können nicht mit `--benchmark-simd` kombiniert werden.
 
 Die Vektorschleifen in `keygen/vector_amd64.s` und `keygen/ifma_amd64.s` sind bereits erzeugt. Nach Änderungen an `keygen/genavx2.go` oder `keygen/genifma.go` kannst du sie auf x64 mit `go generate ./keygen` neu erzeugen.
 
@@ -64,7 +66,7 @@ Alternativ nur das lokale System bauen, z. B. unter Windows mit PowerShell im en
 
 ```powershell
 $env:CGO_ENABLED = "0"
-go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.12" -o wg-vanity.exe .
+go build -mod=readonly -trimpath -buildvcs=false -ldflags="-s -w -X main.appVersion=846a5c9-fast.13" -o wg-vanity.exe .
 ```
 
 

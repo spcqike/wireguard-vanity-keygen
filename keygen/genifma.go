@@ -66,9 +66,16 @@ func carry(src, dst int) {
 // safely inside the next multiply's 52-bit input. Both output paths
 // propagate any pending carries before packing.
 // y=5 is the final square. Include its additive bias before the carries.
-func multiply(y, dst int) {
+func multiply(y, dst int) { product(y, dst, false) }
+
+// A preview only needs folded columns 0 and 4. Keep both halves of
+// each selected column, using the same operations as the full square.
+func product(y, dst int, preview bool) {
+	use := func(reg int) bool { return !preview || reg == 10 || reg == 14 || reg == 15 || reg == 19 }
 	for i := 10; i < 20; i++ {
-		op("VPXORD Z%d, Z%d, Z%d", i, i, i)
+		if use(i) {
+			op("VPXORD Z%d, Z%d, Z%d", i, i, i)
+		}
 	}
 	for _, part := range []string{"H", "L"} {
 		high := 0
@@ -80,7 +87,9 @@ func multiply(y, dst int) {
 				if y == 5 && j <= i {
 					continue
 				}
-				op("VPMADD52%sUQ Z%d, Z%d, Z%d", part, y+j, 5+i, 10+i+j+high)
+				if use(10 + i + j + high) {
+					op("VPMADD52%sUQ Z%d, Z%d, Z%d", part, y+j, 5+i, 10+i+j+high)
+				}
 			}
 		}
 		if high != 0 {
@@ -89,7 +98,9 @@ func multiply(y, dst int) {
 				first, limit = 12, 19
 			}
 			for i := first; i < limit; i++ {
-				op("VPADDQ Z%d, Z%d, Z%d", i, i, i)
+				if use(i) {
+					op("VPADDQ Z%d, Z%d, Z%d", i, i, i)
+				}
 			}
 		}
 	}
@@ -97,27 +108,41 @@ func multiply(y, dst int) {
 		// For a square the triangular cross terms occur twice. Add the high
 		// diagonal halves before doubling, then add the low diagonals.
 		for i := range 5 {
-			op("VPMADD52HUQ Z%d, Z%d, Z%d", 5+i, 5+i, 11+2*i)
+			if use(11 + 2*i) {
+				op("VPMADD52HUQ Z%d, Z%d, Z%d", 5+i, 5+i, 11+2*i)
+			}
 		}
 		for i := 11; i < 20; i++ {
-			op("VPADDQ Z%d, Z%d, Z%d", i, i, i)
+			if use(i) {
+				op("VPADDQ Z%d, Z%d, Z%d", i, i, i)
+			}
 		}
 		for i := range 5 {
-			op("VPMADD52LUQ Z%d, Z%d, Z%d", 5+i, 5+i, 10+2*i)
+			if use(10 + 2*i) {
+				op("VPMADD52LUQ Z%d, Z%d, Z%d", 5+i, 5+i, 10+2*i)
+			}
 		}
 	}
 	for i := range 5 {
-		op("VPMULLQ Z25, Z%d, Z%d", 15+i, 15+i)
+		if use(15 + i) {
+			op("VPMULLQ Z25, Z%d, Z%d", 15+i, 15+i)
+		}
 	}
 	if y == 5 {
 		for i := range 5 {
-			op("VPADDQ Z%d, Z%d, Z%d", 27+i, 10+i, 10+i)
+			if use(10 + i) {
+				op("VPADDQ Z%d, Z%d, Z%d", 27+i, 10+i, 10+i)
+			}
 		}
 	}
 	for i := range 5 {
-		op("VPADDQ Z%d, Z%d, Z%d", 15+i, 10+i, 10+i)
+		if use(10 + i) {
+			op("VPADDQ Z%d, Z%d, Z%d", 15+i, 10+i, 10+i)
+		}
 	}
-	carry(10, dst)
+	if !preview {
+		carry(10, dst)
+	}
 }
 
 // The weakly reduced value is < 2p. The carry out of value+19 is one
@@ -186,8 +211,52 @@ func forward() {
 	op("VZEROUPPER")
 	op("RET")
 }
+
+// The omitted middle columns are multiples of 2^51. Since each is
+// below 2^61, together they are less than 2^215. After the high
+// carry, the only possible correction to the low bytes is +19.
+func preview8(negative bool) {
+	name := "pos"
+	if negative {
+		name = "neg"
+	}
+	op("TESTQ R11,R11")
+	op("JE full8_%s", name)
+	product(5, 5, true)
+	op("VPSRLQ $51,Z14,Z14")
+	op("VPMADD52LUQ Z25,Z14,Z10")
+	// Two 256-bit bitmaps, indexed by the first two bytes. The table
+	// index uses three bits. VPERMD on ZMM consumes four bits,
+	// so broadcast each eight-word table into both halves of a ZMM.
+	op("VPSRLQ $8,Z10,Z11")
+	op("VPSRLQ $5,Z10,Z12")
+	op("VPSRLQ $5,Z11,Z13")
+	op("VBROADCASTI64X4 0(R11),Z14")
+	op("VBROADCASTI64X4 32(R11),Z15")
+	op("VPBROADCASTQ 64(R11),Z16")
+	op("VPBROADCASTQ 96(R11),Z17")
+	op("VPERMD Z14,Z12,Z12")
+	op("VPERMD Z15,Z13,Z13")
+	op("VPANDQ Z16,Z10,Z10")
+	op("VPANDQ Z16,Z11,Z11")
+	op("VPSRLVD Z10,Z12,Z12")
+	op("VPSRLVD Z11,Z13,Z13")
+	op("VPANDQ Z12,Z13,Z12")
+	op("VPTESTMQ Z17,Z12,K1")
+	op("KORTESTW K1,K1")
+	op("JZ skip8_%s", name)
+	if negative {
+		op("MOVQ CX,DX")
+		op("NEGQ DX")
+		op("BTSQ DX,192(R11)")
+	} else {
+		op("BTSQ CX,192(R11)")
+	}
+	line("full8_%s:", name)
+}
 func reverse() {
-	entry("pairs8", 48)
+	entry("pairs8", 56)
+	op("MOVQ groups+48(FP), R11")
 	op("MOVQ positive+32(FP), R8")
 	op("MOVQ negative+40(FP), R9")
 	op("MOVQ CX, DX")
@@ -221,8 +290,14 @@ func reverse() {
 			carry(5, 5)
 		}
 		multiply(20, 5)
+		preview8(negative)
 		multiply(5, 5)
 		output(negative)
+		if negative {
+			line("skip8_neg:")
+		} else {
+			line("skip8_pos:")
+		}
 	}
 	op("SUBQ $640, SI")
 	op("SUBQ $640, DI")

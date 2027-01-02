@@ -176,10 +176,32 @@ func (s *search) candidate(pub *Key) bool {
 func (s *search) run(n int, cb func(Pair)) int {
 	if s.walker == nil || len(s.walker.public) != n {
 		s.walker = makeKeyWalker(n, s.c.Options)
+		if s.firstPair != nil && (s.walker.vector != nil || s.walker.wide != nil) {
+			s.walker.groups = newGroupFilter(s.filter)
+		}
 	}
 	w := s.walker
+	if w.groups != nil {
+		clear(w.groups.live[:])
+	}
 	w.fill()
-	for i := range w.public {
+	if w.groups != nil {
+		width := 4
+		if w.wide != nil {
+			width = 8
+		}
+		return s.groups(n, width, cb)
+	}
+	if examined := s.scan(0, n, cb); examined != 0 {
+		return examined
+	}
+	return n
+}
+
+// scan returns the number of attempts through the first match, or zero.
+func (s *search) scan(start, stop int, cb func(Pair)) int {
+	w := s.walker
+	for i := start; i < stop; i++ {
 		pub := &w.public[i]
 		if s.firstPair != nil && !s.firstPair[binary.BigEndian.Uint16(pub[:2])>>4] {
 			continue
@@ -198,5 +220,5 @@ func (s *search) run(n int, cb func(Pair)) int {
 			return i + 1
 		}
 	}
-	return n
+	return 0
 }

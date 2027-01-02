@@ -51,7 +51,24 @@ func checkIFMA() bool {
 			}
 		}
 	}
-	return true
+	// Repeat the last block with both signs of the outermost group
+	// selected. Check the bitmap and the bytes before enabling the path.
+	first, last := w.public[8], w.public[n-8]
+	f := make(prefixFilter, 2)
+	for _, key := range []Key{first, last} {
+		v := binary.BigEndian.Uint16(key[:2]) >> 4
+		f[0] |= 1 << (v >> 6)
+		f[1] |= 1 << (v & 63)
+	}
+	w.groups = newGroupFilter(f)
+	if w.groups == nil {
+		return false
+	}
+	w.seek(w.batchStart)
+	clear(w.public)
+	w.fill()
+	return w.groups.live[7]&(1<<33) != 0 && w.groups.live[8]&(1<<31) != 0 &&
+		w.public[8] == first && w.public[n-8] == last
 }
 
 // The first dimension selects a radix-2^51 limb. A row is one ZMM register.
@@ -134,11 +151,12 @@ func (w *keyWalker) initWide() {
 //go:noescape
 func products8(points *widePoint, work *wideWork, args *wideArgs, count int)
 
-// Store 8*count keys on each side of the centre. The two pointers start
-// at centre+1 and centre-8 and move in opposite directions between groups.
+// With nil groups, store 8*count keys on each side of the centre.
+// Otherwise write only surviving groups and set their bitmap bits.
+// The pointers start at centre+1 and centre-8 and move apart.
 //
 //go:noescape
-func pairs8(points *widePoint, work *wideWork, args *wideArgs, count int, positive, negative *Key)
+func pairs8(points *widePoint, work *wideWork, args *wideArgs, count int, positive, negative *Key, groups *groupFilter)
 
 func (w *keyWalker) startWide(inv, cu *fp.Elt) {
 	s := w.wide
@@ -178,5 +196,5 @@ func (w *keyWalker) finishWide(inv, sumA, minusV *fp.Elt) {
 		}
 	}
 	mid := len(w.public) / 2
-	pairs8(&s.table[0], &s.work[0], s.args, len(s.table), &w.public[mid+1], &w.public[mid-8])
+	pairs8(&s.table[0], &s.work[0], s.args, len(s.table), &w.public[mid+1], &w.public[mid-8], w.groups)
 }

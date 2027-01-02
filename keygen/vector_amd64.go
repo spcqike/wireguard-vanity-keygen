@@ -105,6 +105,12 @@ func products4(points *pointVec, work *workVec, args *[8]vec, count int)
 //go:noescape
 func pairs4(points *pointVec, work *workVec, args *[8]vec, count int, positive, negative *Key)
 
+// selectPairs4 writes only groups whose first two bytes could match.
+// groups must be non-nil with a cleared live bitmap.
+//
+//go:noescape
+func selectPairs4(points *pointVec, work *workVec, args *[8]vec, count int, positive, negative *Key, groups *groupFilter)
+
 func (w *keyWalker) startVector(inv, cu *fp.Elt) {
 	s := w.vector
 	s.args[0].broadcast(fp.Elt{1}, 0)
@@ -159,5 +165,9 @@ func (w *keyWalker) finishVector(inv, sumA, minusV *fp.Elt) {
 		}
 	}
 	mid := len(w.public) / 2
+	if w.groups != nil {
+		selectPairs4(&s.table[0], &s.work[0], s.args, len(s.table), &w.public[mid+1], &w.public[mid-4], w.groups)
+		return
+	}
 	pairs4(&s.table[0], &s.work[0], s.args, len(s.table), &w.public[mid+1], &w.public[mid-4])
 }

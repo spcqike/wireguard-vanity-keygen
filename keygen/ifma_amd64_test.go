@@ -170,5 +170,24 @@ func TestWideCanonical(t *testing.T) {
 				t.Fatalf("sum %d, lane %d", r, i)
 			}
 		}
+		selected := w.public[n/2+1+r]
+		w.groups = groupForKey(selected)
+		clear(w.public)
+		w.finishWide(&inv, &sum, &zero)
+		if w.groups.live[8]&2 == 0 || w.groups.live[7]>>63 == 0 ||
+			w.public[n/2+1+r] != selected || w.public[n/2-1-r] != selected {
+			t.Fatalf("filtered boundary at lane %d", r)
+		}
+	}
+}
+
+func TestWideGroups(t *testing.T) {
+	if !hasIFMA() {
+		t.Skip("requires AVX512F, DQ and IFMA")
+	}
+	for _, n := range []int{512, 1024, 2048, 4096} {
+		w := allocateWalker(n)
+		w.initWide()
+		checkGroupCoverage(t, w, 8, 6)
 	}
 }

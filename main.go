@@ -44,7 +44,7 @@ func main() {
 	flag.StringVar(&resume, "resume", "", "resume a JSON file from fast.4 or newer, e.g. --resume keys.json")
 	flag.BoolVarP(&summary, "summary", "s", false, "print results when all are found (default false)")
 	flag.BoolVarP(&options.CaseSensitive, "case-sensitive", "c", false, "case sensitive match (default false)")
-	flag.BoolVar(&simd, "benchmark-simd", false, "compare fast.11 and fast.12 CPU paths, five rounds, block 4096 by default")
+	flag.BoolVar(&simd, "benchmark-simd", false, "compare fast.11 and fast.13 CPU paths, five rounds, block 4096 by default")
 	flag.BoolVar(&blocks, "benchmark-blocks", false, "compare CPU blocks 64 to 4096, 3 rounds of 1 s (default search: test)")
 	flag.BoolVar(&options.Scalar, "scalar", false, "disable SIMD for comparison with fast.10")
 	flag.BoolVar(&options.Fast11, "fast11", false, "use the fast.11 CPU implementation for comparison")
