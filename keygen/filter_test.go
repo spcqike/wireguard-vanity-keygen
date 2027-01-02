@@ -137,3 +137,23 @@ func TestWindowWithOtherTargets(t *testing.T) {
 		t.Fatal("skipped literal prefix in a mixed search")
 	}
 }
+
+func TestFirstTwo(t *testing.T) {
+	for _, pat := range []string{"(?i)^(ike/|ik3/)", "(?i)^(Ik[e3]|St[a4]n|Jul[i1][a4])[HPM]/", "^[aB][0-9]", "^.[A-Z]", "^[+/]."} {
+		c := New(Options{CaseSensitive: true}, 0)
+		c.RegexpMap[regexp.MustCompile(pat)] = &AtomicCounter{Value: 1}
+		s := c.search()
+		if s.firstPair == nil {
+			t.Fatalf("missing filter for %s", pat)
+		}
+		for i := range 1 << 16 {
+			if s.firstPair[i>>4] != s.filter[:2].mayMatch(uint64(i)<<48) {
+				t.Fatalf("prefix %d for %s", i, pat)
+			}
+		}
+		c.Fast11 = true
+		if c.search().firstPair != nil {
+			t.Fatal("fast.11 must retain original filter")
+		}
+	}
+}

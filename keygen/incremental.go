@@ -144,6 +144,7 @@ func buildOffsets(walkerBatchSize int) []montgomeryPoint {
 // to find the others. reset must be called after every key that is given to the user.
 type keyWalker struct {
 	vector     *vectorState
+	wide       *wideState
 	batchStart PrivateKey      // private key of public[0]
 	next       PrivateKey      // batchStart of the next batch
 	centre     montgomeryPoint // public key of the centre of the next batch
@@ -156,22 +157,26 @@ type keyWalker struct {
 
 // newKeyWalker returns a keyWalker with a random starting point
 func newKeyWalker(size int) *keyWalker {
-	return makeKeyWalker(size, false)
+	return makeKeyWalker(size, Options{})
 }
 
-func makeKeyWalker(size int, scalar bool) *keyWalker {
+func makeKeyWalker(size int, o Options) *keyWalker {
+	w := allocateWalker(size)
+	if !o.Scalar {
+		w.initVector(o.Fast11)
+	}
+	w.reset()
+	return w
+}
+
+func allocateWalker(size int) *keyWalker {
 	offsets := walkerOffsets(size)
-	w := &keyWalker{
+	return &keyWalker{
 		offsets:  offsets,
 		public:   make([]Key, size),
 		diffs:    make([]fp.Elt, len(offsets)),
 		products: make([]fp.Elt, len(offsets)),
 	}
-	if !scalar {
-		w.initVector()
-	}
-	w.reset()
-	return w
 }
 
 // reset moves the walker to a new random starting point

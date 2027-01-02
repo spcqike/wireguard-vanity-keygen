@@ -37,15 +37,17 @@ func main() {
 	}
 
 	var summary, showVersion, noEstimate, benchmark, blocks bool
-	var expand, list bool
+	var expand, list, simd bool
 	flag.BoolVar(&expand, "expand", false, "search each distinct prefix of an anchored finite regex separately")
 	flag.BoolVar(&list, "list-targets", false, "preview targets without generating keys or writing files")
 	var jsonFile, resume string
 	flag.StringVar(&resume, "resume", "", "resume a JSON file from fast.4 or newer, e.g. --resume keys.json")
 	flag.BoolVarP(&summary, "summary", "s", false, "print results when all are found (default false)")
 	flag.BoolVarP(&options.CaseSensitive, "case-sensitive", "c", false, "case sensitive match (default false)")
+	flag.BoolVar(&simd, "benchmark-simd", false, "compare fast.11 and fast.12 CPU paths, five rounds, block 4096 by default")
 	flag.BoolVar(&blocks, "benchmark-blocks", false, "compare CPU blocks 64 to 4096, 3 rounds of 1 s (default search: test)")
-	flag.BoolVar(&options.Scalar, "scalar", false, "disable four-way AVX2 for comparison with fast.10")
+	flag.BoolVar(&options.Scalar, "scalar", false, "disable SIMD for comparison with fast.10")
+	flag.BoolVar(&options.Fast11, "fast11", false, "use the fast.11 CPU implementation for comparison")
 	flag.IntVar(&options.BlockSize, "block", 0, "CPU block size (64,128,256,512,1024,2048,4096 or 0 for automatic)")
 	flag.BoolVar(&benchmark, "benchmark", false, "measure each search for two seconds, together with --expand (default: vpn test wolke)")
 	flag.BoolVar(&noEstimate, "no-estimate", false, "start searching immediately without the two-second speed estimate")
@@ -57,12 +59,30 @@ func main() {
 
 	flag.Parse(os.Args[1:])
 	args := flag.Args()
+	if options.Fast11 && options.Scalar {
+		fatal("--fast11 conflicts with --scalar")
+	}
 
 	if showVersion {
 		fmt.Printf("Version: %s\n", appVersion)
 		return
 	}
 
+	if simd {
+		if benchmark || blocks || options.Fast11 || options.Scalar {
+			fatal("--benchmark-simd cannot be combined with --benchmark, --benchmark-blocks, --fast11 or --scalar")
+		}
+		benchmark = true
+		if options.BlockSize == 0 {
+			options.BlockSize = 4096
+		}
+		if options.BlockSize < 512 {
+			fatal("--benchmark-simd needs a block of at least 512")
+		}
+		if len(args) == 0 {
+			args = []string{"test"}
+		}
+	}
 	if list && (benchmark || blocks || resume != "" || jsonFile != "") {
 		fatal("--list-targets cannot be combined with file or benchmark options")
 	}
@@ -139,7 +159,7 @@ func main() {
 
 	c := keygen.New(options, timeout)
 
-	if benchmark && !blocks && !expand {
+	if benchmark && !blocks && !expand && !simd {
 		fmt.Printf("CPU benchmark %s, %d threads, 2 s per search. All results discarded.\n", appVersion, options.Cores)
 		for _, arg := range args {
 			trial := keygen.New(options, 0)
@@ -164,7 +184,9 @@ func main() {
 	}
 	if benchmark {
 		fmt.Printf("CPU benchmark %s, %d threads, %d targets together. All results discarded.\n", appVersion, options.Cores, len(targets))
-		if blocks {
+		if simd {
+			c.BenchmarkSIMD(os.Stdout)
+		} else if blocks {
 			c.BenchmarkBlocks(os.Stdout)
 		} else {
 			rate, _ := c.CalculateSpeed()

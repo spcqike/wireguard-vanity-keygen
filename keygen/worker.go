@@ -13,7 +13,8 @@ import (
 // Options struct
 type Options struct {
 	BlockSize     int
-	Scalar        bool // opt out of the four-lane x64 backend
+	Scalar        bool // disable the parallel x64 backends
+	Fast11        bool // use the fast.11 CPU path for comparison
 	LimitResults  int
 	Threads       int
 	CaseSensitive bool

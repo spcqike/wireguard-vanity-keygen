@@ -13,6 +13,7 @@ func (w *keyWalker) startProducts(inv, cu *fp.Elt) {
 }
 
 type vectorState struct{}
+type wideState struct{}
 
-func (w *keyWalker) initVector()           {}
-func backend(size int, scalar bool) string { return "portable" }
+func (w *keyWalker) initVector(bool)     {}
+func backend(size int, o Options) string { return "portable" }

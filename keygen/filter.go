@@ -40,3 +40,14 @@ func (s *search) compilePrefix() {
 	}
 	s.filter = s.filter[:min(len(s.filter), maxFilterChars)]
 }
+
+// Two leading Base64 symbols occupy the first 12 bits. One lookup rejects
+// most unrelated keys without a branch for each mask. As elsewhere the
+// union is conservative. Confirm survivors with the complete original filter.
+func firstTwo(a, b uint64) *[4096]bool {
+	allowed := new([4096]bool)
+	for i := range allowed {
+		allowed[i] = a>>(i>>6)&1 != 0 && b>>(i&63)&1 != 0
+	}
+	return allowed
+}

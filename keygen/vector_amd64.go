@@ -68,9 +68,13 @@ func (v *vec) broadcast(x fp.Elt, bias uint64) {
 	}
 }
 
-func (w *keyWalker) initVector() {
+func (w *keyWalker) initVector(avx2 bool) {
 	n := len(w.public)
 	if !vectorEnabled(n) {
+		return
+	}
+	if !avx2 && ifmaEnabled() {
+		w.initWide()
 		return
 	}
 	t := &vectorTables[bits.TrailingZeros(uint(n))]

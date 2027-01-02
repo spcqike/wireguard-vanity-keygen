@@ -26,8 +26,11 @@ func cpuMode(bmi2, adx bool) uint8 {
 
 var nativeMode = cpuMode(cpu.X86.HasBMI2, cpu.X86.HasADX)
 
-func backend(size int, scalar bool) string {
-	if !scalar && vectorEnabled(size) {
+func backend(size int, o Options) string {
+	if !o.Scalar && vectorEnabled(size) {
+		if !o.Fast11 && ifmaEnabled() {
+			return "AVX512-IFMA x8"
+		}
 		return "AVX2 x4"
 	}
 	return [...]string{"x64", "BMI2", "BMI2+ADX"}[nativeMode]
@@ -40,6 +43,10 @@ func backend(size int, scalar bool) string {
 func pairsAMD64(points *montgomeryPoint, diffs, products, invPtr, sumA, minusV *fp.Elt, centre *Key, count int, mode uint8)
 
 func (w *keyWalker) finishPairs(inv, sumA, minusV *fp.Elt) {
+	if w.wide != nil {
+		w.finishWide(inv, sumA, minusV)
+		return
+	}
 	if w.vector != nil {
 		w.finishVector(inv, sumA, minusV)
 		return
@@ -59,6 +66,10 @@ func (w *keyWalker) startProducts(inv, cu *fp.Elt) {
 	n := len(w.offsets)
 	if n < 3 || len(w.public) != 2*(n-1) || len(w.diffs) != n || len(w.products) != n {
 		panic("invalid key block layout")
+	}
+	if w.wide != nil {
+		w.startWide(inv, cu)
+		return
 	}
 	if w.vector != nil {
 		w.startVector(inv, cu)

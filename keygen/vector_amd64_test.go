@@ -19,8 +19,9 @@ func TestVectorDispatch(t *testing.T) {
 	for _, size := range []int{32, 64, 128, 256, 512, 1024, 2048, 4096} {
 		for _, scalar := range []bool{false, true} {
 			want := size >= 512 && cpu.X86.HasAVX2 && !scalar
-			got := makeKeyWalker(size, scalar)
-			if (got.vector != nil) != want || (backend(size, scalar) == "AVX2 x4") != want {
+			o := Options{Scalar: scalar, Fast11: true}
+			got := makeKeyWalker(size, o)
+			if (got.vector != nil) != want || (backend(size, o) == "AVX2 x4") != want {
 				t.Fatalf("dispatch size=%d scalar=%t", size, scalar)
 			}
 		}
@@ -33,7 +34,7 @@ func TestVectorMatchesScalar(t *testing.T) {
 	}
 	for _, size := range []int{512, 1024, 2048, 4096} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			v, s := newKeyWalker(size), makeKeyWalker(size, true)
+			v, s := makeKeyWalker(size, Options{Fast11: true}), makeKeyWalker(size, Options{Scalar: true})
 			// Non-aligned slices, with sentinels at both ends.
 			guard := Key{0: 172, 31: 215}
 			tmp := make([]Key, size+2)

@@ -25,17 +25,18 @@ func verified(k PrivateKey, pub Key) Pair {
 }
 
 type search struct {
-	last    *AtomicCounter
-	filter  prefixFilter
-	offset  int // byte offset of the aligned Base64 filter window
-	walker  *keyWalker
-	words   map[string]*AtomicCounter
-	regexes []regexMatcher
-	c       *Cruncher
-	size    int
-	lengths []int
-	prefix  string
-	only    *AtomicCounter
+	firstPair *[4096]bool
+	last      *AtomicCounter
+	filter    prefixFilter
+	offset    int // byte offset of the aligned Base64 filter window
+	walker    *keyWalker
+	words     map[string]*AtomicCounter
+	regexes   []regexMatcher
+	c         *Cruncher
+	size      int
+	lengths   []int
+	prefix    string
+	only      *AtomicCounter
 }
 
 func (c *Cruncher) search() *search {
@@ -80,11 +81,16 @@ func (c *Cruncher) search() *search {
 		}
 	}
 	s.compilePrefix()
+	// The old paths keep the original filter for direct comparisons.
+	if !c.Fast11 && !c.Scalar && s.size >= 512 && s.offset == 0 && len(s.filter) >= 2 &&
+		s.filter[0]&s.filter[1] != anyBase64Char {
+		s.firstPair = firstTwo(s.filter[0], s.filter[1])
+	}
 	return s
 }
 
 // Backend describes the effective CPU path for this search and block size.
-func (c *Cruncher) Backend() string { return backend(c.search().size, c.Scalar) }
+func (c *Cruncher) Backend() string { return backend(c.search().size, c.Options) }
 
 func (s *search) active() bool {
 	if s.only != nil {
@@ -169,12 +175,15 @@ func (s *search) candidate(pub *Key) bool {
 // when another worker has already claimed the last result for this pattern.
 func (s *search) run(n int, cb func(Pair)) int {
 	if s.walker == nil || len(s.walker.public) != n {
-		s.walker = makeKeyWalker(n, s.c.Scalar)
+		s.walker = makeKeyWalker(n, s.c.Options)
 	}
 	w := s.walker
 	w.fill()
 	for i := range w.public {
 		pub := &w.public[i]
+		if s.firstPair != nil && !s.firstPair[binary.BigEndian.Uint16(pub[:2])>>4] {
+			continue
+		}
 		if !s.candidate(pub) {
 			continue
 		}
